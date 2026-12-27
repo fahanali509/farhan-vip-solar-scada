@@ -576,6 +576,28 @@ function initMobileSwipeTabs() {
   }, { passive: true });
 }
 
+let deferredPwaPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  if (window.Capacitor) return;
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const btn = document.getElementById('pwaInstallBtn');
+  if (btn) btn.style.display = 'inline-flex';
+});
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  const btn = document.getElementById('pwaInstallBtn');
+  if (btn) btn.style.display = 'none';
+});
+async function installPwaApp() {
+  if (!deferredPwaPrompt) return;
+  deferredPwaPrompt.prompt();
+  await deferredPwaPrompt.userChoice.catch(() => {});
+  deferredPwaPrompt = null;
+  const btn = document.getElementById('pwaInstallBtn');
+  if (btn) btn.style.display = 'none';
+}
+
 initMobileSwipeTabs();
 if (!window.Capacitor && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
