@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: farhan-vip-solar-scada
+    env: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    envVars:
+      - key: CLOUD_RELAY
+        value: "true"

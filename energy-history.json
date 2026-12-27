@@ -1,0 +1,786 @@
+{
+  "dayKey": "2026-12-27",
+  "monthKey": "2026-12",
+  "yearKey": "2026",
+  "dayStart": {
+    "foxTotal": 310152.9,
+    "expTotal": 157365,
+    "impTotal": 2576979996
+  },
+  "monthStart": {
+    "foxTotal": 303694.2,
+    "expTotal": 157365,
+    "impTotal": 381816.6
+  },
+  "yearStart": {
+    "foxTotal": 136186.2,
+    "expTotal": 157365,
+    "impTotal": 381816.6
+  },
+  "hourly24": [
+    {
+      "hour": 0,
+      "label": "00:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 1,
+      "label": "01:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 2,
+      "label": "02:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 3,
+      "label": "03:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 4,
+      "label": "04:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 5,
+      "label": "05:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 6,
+      "label": "06:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 7,
+      "label": "07:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 8,
+      "label": "08:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 9,
+      "label": "09:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 10,
+      "label": "10:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 11,
+      "label": "11:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 12,
+      "label": "12:00",
+      "importKwh": 0.634,
+      "exportKwh": 0,
+      "pvKwh": 217.8,
+      "loadKwh": 29.609,
+      "avgGridKw": -4.17,
+      "samples": 188
+    },
+    {
+      "hour": 13,
+      "label": "13:00",
+      "importKwh": 2.133,
+      "exportKwh": 0,
+      "pvKwh": 6718.9,
+      "loadKwh": 64.421,
+      "avgGridKw": -1.8,
+      "samples": 640
+    },
+    {
+      "hour": 14,
+      "label": "14:00",
+      "importKwh": 6.78,
+      "exportKwh": 0,
+      "pvKwh": 95.8,
+      "loadKwh": 22.36,
+      "avgGridKw": -12.49,
+      "samples": 425
+    },
+    {
+      "hour": 15,
+      "label": "15:00",
+      "importKwh": 14.641,
+      "exportKwh": 0,
+      "pvKwh": 52.7,
+      "loadKwh": 18.167,
+      "avgGridKw": -55.17,
+      "samples": 214
+    },
+    {
+      "hour": 16,
+      "label": "16:00",
+      "importKwh": 16.384,
+      "exportKwh": 0,
+      "pvKwh": 5.2,
+      "loadKwh": 17.925,
+      "avgGridKw": -86.28,
+      "samples": 162
+    },
+    {
+      "hour": 17,
+      "label": "17:00",
+      "importKwh": 3.332,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 3.332,
+      "avgGridKw": -88.07,
+      "samples": 22
+    },
+    {
+      "hour": 18,
+      "label": "18:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 19,
+      "label": "19:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 20,
+      "label": "20:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 21,
+      "label": "21:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 22,
+      "label": "22:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    },
+    {
+      "hour": 23,
+      "label": "23:00",
+      "importKwh": 0,
+      "exportKwh": 0,
+      "pvKwh": 0,
+      "loadKwh": 0,
+      "avgGridKw": 0,
+      "samples": 0
+    }
+  ],
+  "lastHourSample": {
+    "hour": 17,
+    "exp": 0,
+    "pv": 219.6
+  },
+  "dailyArchive": {
+    "2026-12-26": {
+      "date": "2026-12-26",
+      "pvKwh": 0,
+      "importKwh": 5.32,
+      "exportKwh": 0,
+      "loadKwh": 5.32,
+      "hourly24": [
+        {
+          "hour": 0,
+          "label": "00:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 1,
+          "label": "01:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 2,
+          "label": "02:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 3,
+          "label": "03:00",
+          "importKwh": 5.319,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 5.319,
+          "avgGridKw": -96.9,
+          "samples": 41
+        },
+        {
+          "hour": 4,
+          "label": "04:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 5,
+          "label": "05:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 6,
+          "label": "06:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 7,
+          "label": "07:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 8,
+          "label": "08:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 9,
+          "label": "09:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 10,
+          "label": "10:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 11,
+          "label": "11:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 12,
+          "label": "12:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 13,
+          "label": "13:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 14,
+          "label": "14:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 15,
+          "label": "15:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 16,
+          "label": "16:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 17,
+          "label": "17:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 18,
+          "label": "18:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 19,
+          "label": "19:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 20,
+          "label": "20:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 21,
+          "label": "21:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 22,
+          "label": "22:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 23,
+          "label": "23:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        }
+      ]
+    },
+    "2026-12-27": {
+      "date": "2026-12-27",
+      "pvKwh": 219.6,
+      "importKwh": 43.9,
+      "exportKwh": 0,
+      "loadKwh": 263.5,
+      "hourly24": [
+        {
+          "hour": 0,
+          "label": "00:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 1,
+          "label": "01:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 2,
+          "label": "02:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 3,
+          "label": "03:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 4,
+          "label": "04:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 5,
+          "label": "05:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 6,
+          "label": "06:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 7,
+          "label": "07:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 8,
+          "label": "08:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 9,
+          "label": "09:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 10,
+          "label": "10:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 11,
+          "label": "11:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 12,
+          "label": "12:00",
+          "importKwh": 0.634,
+          "exportKwh": 0,
+          "pvKwh": 217.8,
+          "loadKwh": 29.609,
+          "avgGridKw": -4.17,
+          "samples": 188
+        },
+        {
+          "hour": 13,
+          "label": "13:00",
+          "importKwh": 2.133,
+          "exportKwh": 0,
+          "pvKwh": 6718.9,
+          "loadKwh": 64.421,
+          "avgGridKw": -1.8,
+          "samples": 640
+        },
+        {
+          "hour": 14,
+          "label": "14:00",
+          "importKwh": 6.78,
+          "exportKwh": 0,
+          "pvKwh": 95.8,
+          "loadKwh": 22.36,
+          "avgGridKw": -12.49,
+          "samples": 425
+        },
+        {
+          "hour": 15,
+          "label": "15:00",
+          "importKwh": 14.641,
+          "exportKwh": 0,
+          "pvKwh": 52.7,
+          "loadKwh": 18.167,
+          "avgGridKw": -55.17,
+          "samples": 214
+        },
+        {
+          "hour": 16,
+          "label": "16:00",
+          "importKwh": 16.384,
+          "exportKwh": 0,
+          "pvKwh": 5.2,
+          "loadKwh": 17.925,
+          "avgGridKw": -86.28,
+          "samples": 162
+        },
+        {
+          "hour": 17,
+          "label": "17:00",
+          "importKwh": 3.332,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 3.332,
+          "avgGridKw": -88.07,
+          "samples": 22
+        },
+        {
+          "hour": 18,
+          "label": "18:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 19,
+          "label": "19:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 20,
+          "label": "20:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 21,
+          "label": "21:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 22,
+          "label": "22:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        },
+        {
+          "hour": 23,
+          "label": "23:00",
+          "importKwh": 0,
+          "exportKwh": 0,
+          "pvKwh": 0,
+          "loadKwh": 0,
+          "avgGridKw": 0,
+          "samples": 0
+        }
+      ]
+    }
+  },
+  "dayIntegratedImp": 43.904,
+  "dayIntegratedLoad": 155.815,
+  "lastLiveTotals": {
+    "dailyFoxKwh": 219.6,
+    "todayImportKwh": 43.9,
+    "todayExportKwh": 0,
+    "todayLoadKwh": 263.5,
+    "monthFoxKwh": 6573.6,
+    "monthImportKwh": 1240.2,
+    "monthExportKwh": 0,
+    "monthLoadKwh": 7813.8,
+    "yearFoxKwh": 174081.6,
+    "yearImportKwh": 1240.2,
+    "yearExportKwh": 0,
+    "yearLoadKwh": 175321.8,
+    "totalFoxKwh": 310267.8,
+    "totalExportKwh": 157365,
+    "totalImportKwh": 383056.8
+  }
+}

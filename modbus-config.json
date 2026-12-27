@@ -1,0 +1,46 @@
+{
+  "mode": "adl3000",
+  "branding": {
+    "company": "FARHAN ELECTRONICS",
+    "phone": "0321-7600273"
+  },
+  "serial": {
+    "port": "COM13",
+    "baudRate": 9600,
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none"
+  },
+  "foxInverter": {
+    "slaveId": 1,
+    "ratedKw": 125,
+    "registers": {
+      "status4x": 40074,
+      "activePower4x": 40078,
+      "faultCode4x": 41065,
+      "dailyProd4x": 41653,
+      "totalProd5x": 41654,
+      "powerLimitWrite4x": 40300
+    }
+  },
+  "adl3000Meter": {
+    "slaveId": 11,
+    "ctValue": 60,
+    "ptValue": 1,
+    "registers": {
+      "pt4x": 141,
+      "ct4x": 142,
+      "genBit4x": 143,
+      "exportEnergy5x": 10,
+      "importEnergy5x": 20,
+      "meterPower5x": 362
+    }
+  },
+  "controller": {
+    "gridSetpointKw": 0,
+    "genSetpointKw": 50,
+    "genSoftStartPct": 2,
+    "genSoftRampPct": 1.5,
+    "failsafePct": 35
+  }
+}

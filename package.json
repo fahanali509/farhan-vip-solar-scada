@@ -1,0 +1,18 @@
+{
+  "name": "farhan-solar-fox-dashboard",
+  "version": "1.0.0",
+  "description": "Web SCADA Dashboard replacing Weintek HMI for Fox Inverter & Energy Meter over Modbus RS485",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@google/genai": "^3.12.0",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "modbus-serial": "^8.0.17"
+  }
+}
