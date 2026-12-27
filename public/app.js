@@ -2,12 +2,25 @@ let latestConfig = null;
 let latestHourly = [];
 let selectedReportDate = '';
 
+function getClientId() {
+  let id = localStorage.getItem('scadaClientId');
+  if (!id) {
+    id = 'dev-' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem('scadaClientId', id);
+  }
+  return id;
+}
+function getDeviceLabel() {
+  if (window.Capacitor) return 'Android APK';
+  return /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Mobile Web' : 'Desktop Web';
+}
+
 function getApiBase() {
   const saved = (localStorage.getItem('scadaApiBase') || '').trim().replace(/\/+$/, '');
   if (saved) return saved;
-  // Inside Capacitor Android WebView, origin is https://localhost (no port 4100)
+  // Inside Capacitor Android WebView, default directly to live Render cloud server
   if (window.Capacitor || (window.location.hostname === 'localhost' && !window.location.port)) {
-    return '';
+    return 'https://farhan-vip-solar-scada.onrender.com';
   }
   return '';
 }
@@ -58,7 +71,8 @@ async function loadPorts() {
   try {
     const res = await apiFetch('/api/ports');
     const { ports } = await res.json();
-    const sel = document.getElementById('comPortSelect');
+    const sel = document.getElementById('cfgPort');
+    if (!sel) return;
     const cur = sel.value || latestConfig?.serial?.port || 'COM13';
     sel.innerHTML = ports.map(p => `<option value="${p.path}">${p.path}</option>`).join('');
     if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
@@ -67,13 +81,15 @@ async function loadPorts() {
 
 async function toggleComConnect() {
   const btn = document.getElementById('comConnectBtn');
-  if (btn.classList.contains('connected')) {
+  if (btn && btn.classList.contains('connected')) {
     await apiFetch('/api/com/disconnect', { method: 'POST' });
     fetchSolar();
     return;
   }
-  const port = document.getElementById('comPortSelect').value || 'COM13';
-  const baudRate = Number(document.getElementById('comBaudInput').value) || 9600;
+  const portEl = document.getElementById('cfgPort');
+  const baudEl = document.getElementById('cfgBaud');
+  const port = (portEl && portEl.value) || latestConfig?.serial?.port || 'COM13';
+  const baudRate = Number((baudEl && baudEl.value) || latestConfig?.serial?.baudRate || 9600);
   const res = await apiFetch('/api/com/connect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -183,7 +199,7 @@ async function saveInlineBase(which) {
 
 async function fetchSolar() {
   try {
-    const res = await apiFetch('/api/solar', { cache: 'no-store' });
+    const res = await apiFetch(`/api/solar?clientId=${encodeURIComponent(getClientId())}&device=${encodeURIComponent(getDeviceLabel())}`, { cache: 'no-store' });
     const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw } = await res.json();
     latestConfig = config;
     latestZeroExportEnabled = !!zeroExportWriteEnabled;
@@ -199,12 +215,16 @@ async function fetchSolar() {
     document.getElementById('liveClock').textContent = new Date().toLocaleString();
 
     const btn = document.getElementById('comConnectBtn');
-    btn.textContent = data.comConnected ? '🔌 Disconnect' : '🔌 Connect';
-    btn.classList.toggle('connected', !!data.comConnected);
+    if (btn) {
+      btn.textContent = data.comConnected ? '🔌 Disconnect' : '🔌 Connect';
+      btn.classList.toggle('connected', !!data.comConnected);
+    }
 
     const modeBtn = document.getElementById('modeBtn');
-    modeBtn.dataset.mode = data.mode;
-    modeBtn.textContent = data.mode === 'simulation' ? '🧪 Sim ON' : '📡 Live';
+    if (modeBtn) {
+      modeBtn.dataset.mode = data.mode;
+      modeBtn.textContent = data.mode === 'simulation' ? '🧪 Sim ON' : '📡 Live';
+    }
 
     document.getElementById('flowFox').textContent = `${data.foxPowerKw.toFixed(2)} kW`;
     document.getElementById('flowPvDay').textContent = `Daily: ${data.dailyFoxKwh.toFixed(1)} kWh`;
@@ -241,9 +261,21 @@ async function fetchSolar() {
     document.getElementById('genBadge').textContent = data.genActive ? '⚙️ GENERATOR SYNC' : '⚡ GRID MODE';
     document.getElementById('genBadge').className = 'badge ' + (data.genActive ? 'gen' : 'sim');
     const mb = document.getElementById('modbusBadge');
-    mb.textContent = `● ${data.modbusStatus}`;
-    mb.className = 'badge ' + (data.rxOk || data.mode === 'simulation' ? 'ok' : 'warn');
-    document.getElementById('rxTxPill').textContent = `TX: ${data.txCount} | RX: ${data.rxCount}`;
+    const isOnline = !!data.comConnected || !!data.rxOk || data.mode === 'simulation';
+    mb.textContent = isOnline ? '● SYSTEM ONLINE' : '● SYSTEM OFFLINE';
+    mb.className = 'badge ' + (isOnline ? 'ok' : 'warn');
+    const lamp = document.getElementById('liveLamp');
+    const lampTxt = document.getElementById('liveLampTxt');
+    if (lamp) {
+      lamp.style.background = isOnline ? '#22c55e' : '#dc2626';
+      lamp.style.boxShadow = isOnline ? '0 0 8px #22c55e' : '0 0 6px #dc2626';
+    }
+    if (lampTxt) {
+      lampTxt.textContent = isOnline ? 'ONLINE' : 'OFFLINE';
+      lampTxt.style.color = isOnline ? '#15803d' : '#b91c1c';
+    }
+    const rxp = document.getElementById('rxTxPill');
+    if (rxp) rxp.textContent = `TX: ${data.txCount} | RX: ${data.rxCount}`;
     document.getElementById('dailyProdBadge').textContent = `Daily PV: ${data.dailyFoxKwh.toFixed(1)} kWh`;
 
     const eff = Math.min(100, Math.max(0, Math.round(data.inverterOutputPct)));
@@ -483,6 +515,40 @@ if (isDesktopLocal) {
   setInterval(() => { apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {}); }, 2000);
   apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
 }
+
+async function submitAppLogin() {
+  const u = (document.getElementById('loginUser').value || '').trim();
+  const p = (document.getElementById('loginPass').value || '').trim();
+  const errEl = document.getElementById('loginErr');
+  try {
+    const res = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p })
+    });
+    const j = await res.json();
+    if (!res.ok || !j.ok) {
+      if (errEl) errEl.textContent = j.error || 'Invalid ID or Password';
+      return;
+    }
+    localStorage.setItem('scadaAuthUser', u);
+    localStorage.setItem('scadaAuthPass', p);
+    document.getElementById('appLoginGate').classList.add('hidden');
+    fetchSolar();
+  } catch (e) {
+    if (errEl) errEl.textContent = 'Connection error: ' + e.message;
+  }
+}
+
+(function checkAuthGate() {
+  if (isDesktopLocal) return;
+  const u = localStorage.getItem('scadaAuthUser');
+  const p = localStorage.getItem('scadaAuthPass');
+  if (!u || !p) {
+    const gate = document.getElementById('appLoginGate');
+    if (gate) gate.classList.remove('hidden');
+  }
+})();
 
 loadPorts();
 fetchSolar();

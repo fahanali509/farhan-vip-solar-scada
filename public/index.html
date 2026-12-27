@@ -9,37 +9,46 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- App Login Gate (for Mobile APK & Remote Web) -->
+  <div id="appLoginGate" class="modal hidden" style="background:linear-gradient(135deg,#0f172a,#1e3a8a);z-index:100;">
+    <div class="modal-box" style="max-width:340px;text-align:center;">
+      <img src="img/fe-logo.jpg" alt="FE" style="width:68px;height:68px;border-radius:16px;margin:0 auto 10px;display:block;box-shadow:0 6px 18px rgba(2,132,199,0.35);" />
+      <h3 style="margin-bottom:2px;">FARHAN ELECTRONICS</h3>
+      <div class="muted" style="margin-bottom:12px;">VIP Solar SCADA — Secure Login</div>
+      <div style="text-align:left;">
+        <label>User ID</label>
+        <input id="loginUser" placeholder="Enter User ID" autocomplete="username" />
+        <label>Password</label>
+        <input id="loginPass" type="password" placeholder="Enter Password" autocomplete="current-password" />
+      </div>
+      <div id="loginErr" style="color:#dc2626;font-size:12px;font-weight:700;margin-top:8px;min-height:16px;"></div>
+      <button class="btn-save" style="width:100%;margin-top:6px;padding:10px;" onclick="submitAppLogin()">🔓 Login to SCADA</button>
+    </div>
+  </div>
+
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="logo">☀️</div>
+        <div class="logo" style="padding:0;overflow:hidden;background:transparent;box-shadow:0 4px 12px rgba(2,132,199,0.25);">
+          <img src="img/fe-logo.jpg" alt="FE" style="width:100%;height:100%;object-fit:cover;border-radius:12px;" />
+        </div>
         <div>
           <h1 id="brandCompany">FARHAN ELECTRONICS</h1>
-          <p class="brand-sub"><span id="brandPhone">0321-7600273</span> • <span id="liveClock">--</span></p>
+          <p class="brand-sub"><span id="brandPhone">0321-7600273</span> • <span id="brandLiveDot" style="display:inline-flex;align-items:center;gap:4px;"><span id="liveLamp" style="width:9px;height:9px;border-radius:50%;background:#dc2626;display:inline-block;"></span><span id="liveLampTxt">OFFLINE</span></span></p>
         </div>
       </div>
 
       <div class="top-controls">
-        <select id="pollTargetSelect" class="com-select" onchange="changePollTarget()" title="Device Filter">
-          <option value="both">Both (Meter + Fox)</option>
-          <option value="adl">Meter Only</option>
-          <option value="fox">Fox Only</option>
-        </select>
-        <select id="comPortSelect" class="com-select" title="COM Port"></select>
-        <input id="comBaudInput" class="com-baud" type="number" value="9600" title="Baud Rate" />
-        <button id="comConnectBtn" class="icon-btn connect-btn" onclick="toggleComConnect()">🔌 Connect</button>
-        <button id="modeBtn" class="icon-btn sim-btn" onclick="toggleSimMode()">🧪 Sim</button>
-        <button class="icon-btn" onclick="openTxModal()">📡 TX/RX Log</button>
+        <button id="comConnectBtn" class="icon-btn connect-btn desktop-only" onclick="toggleComConnect()">🔌 Connect</button>
         <button class="icon-btn" onclick="openSettings()">⚙️ Settings</button>
-        <button class="icon-btn stop-btn" onclick="exitApp()">🛑 Exit</button>
+        <button class="icon-btn stop-btn desktop-only" onclick="exitApp()">🛑 Exit</button>
       </div>
     </header>
 
     <div class="badge-bar">
       <span id="foxStatePill" class="badge ok">STANDBY</span>
       <span id="genBadge" class="badge sim">⚡ GRID MODE</span>
-      <span id="modbusBadge" class="badge warn">● DISCONNECTED (PORT FREE)</span>
-      <span id="rxTxPill" class="badge info">TX: 0 | RX: 0</span>
+      <span id="modbusBadge" class="badge warn">● OFFLINE (DISCONNECTED)</span>
     </div>
 
     <div class="main-layout">
@@ -247,8 +256,10 @@
         <div class="grid-2">
           <div><label>Header Title</label><input id="cfgCompany" /></div>
           <div><label>Phone Number</label><input id="cfgPhone" /></div>
-          <div><label>COM Port</label><input id="cfgPort" /></div>
+          <div><label>COM Port</label><select id="cfgPort" style="width:100%;padding:7px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:600;"></select></div>
           <div><label>Baud Rate</label><input id="cfgBaud" type="number" /></div>
+          <div><label>Device Polling Mode</label><select id="cfgPollTarget" style="width:100%;padding:7px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:600;"><option value="both">Both (Meter + Fox)</option><option value="adl">Meter Only</option><option value="fox">Fox Only</option></select></div>
+          <div><label>Diagnostics &amp; Sim</label><div style="display:flex;gap:6px;margin-top:2px;"><button type="button" class="icon-btn" onclick="closeSettings();openTxModal()">📡 TX/RX Log</button><button type="button" id="modeBtn" class="icon-btn sim-btn" onclick="toggleSimMode()">🧪 Sim</button></div></div>
           <div style="grid-column:1/-1;"><label>Mobile / Cloud Server URL (blank = local, e.g. https://your-app.onrender.com or http://192.168.1.10:4100)</label><input id="cfgApiBase" placeholder="http://192.168.1.x:4100 or https://...onrender.com" /></div>
         </div>
       </div>

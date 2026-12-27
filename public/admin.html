@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farhan VIP Solar SCADA — Admin Backend</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #0f172a; color: #e2e8f0; padding: 18px; }
+    .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #1e293b; padding: 16px 20px; border-radius: 16px; border: 1px solid #334155; }
+    .head h1 { font-size: 20px; color: #38bdf8; }
+    .btn { background: #2563eb; color: #fff; border: none; padding: 9px 15px; border-radius: 10px; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 13px; }
+    .btn.green { background: #16a34a; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px 16px; }
+    .card .lbl { font-size: 12px; color: #94a3b8; font-weight: 700; }
+    .card .val { font-size: 26px; font-weight: 900; margin-top: 4px; color: #f8fafc; }
+    .grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 850px) { .grid2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; font-size: 11.5px; text-transform: uppercase; }
+    .pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #14532d; color: #86efac; }
+    .pill.off { background: #7f1d1d; color: #fca5a5; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; font-weight: 600; }
+    input[type=number] { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-weight: 700; }
+    .log-list { max-height: 240px; overflow-y: auto; margin-top: 10px; font-family: Consolas, monospace; font-size: 12px; }
+    .log-item { padding: 6px 0; border-bottom: 1px solid #334155; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;font-weight:900;font-size:20px;display:grid;place-items:center;box-shadow:0 4px 12px rgba(245,158,11,0.35);">FE</div>
+        <div>
+          <h1>FARHAN ELECTRONICS — Admin Backend</h1>
+          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">0321-7600273 • Live Mobile Connections, Cloud Sync &amp; Remote Inverter Settings</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a href="/" class="btn">📊 Open SCADA Dashboard</a>
+        <button class="btn green" onclick="loadAdmin()">🔄 Refresh</button>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="lbl">ACTIVE MOBILE APPS</div><div class="val" id="mCount">0</div></div>
+      <div class="card"><div class="lbl">TOTAL ONLINE VIEWERS</div><div class="val" id="oCount">0</div></div>
+      <div class="card"><div class="lbl">SOLAR / GRID POWER</div><div class="val" id="pSummary">0 / 0 kW</div></div>
+      <div class="card"><div class="lbl">ZERO-EXPORT / LIMIT</div><div class="val" id="zSummary">OFF</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>📱 Connected Mobile &amp; Web Devices</h3>
+        <table>
+          <thead><tr><th>Device</th><th>Client ID</th><th>IP Address</th><th>Last Seen</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="clientsTbody"><tr><td colspan="6" style="color:#94a3b8;">Waiting for devices...</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Remote Limit &amp; Export Control</h3>
+        <div class="form-grid">
+          <div><label>Enable Zero-Export / Limit</label><input id="admZe" type="checkbox" style="width:22px;height:22px;" /></div>
+          <div><label>Max Grid Export Limit (kW)</label><input id="admGridSp" type="number" min="0" /></div>
+          <div><label>Fixed Generation Limit (kW, blank=Auto)</label><input id="admManLim" type="number" min="0" placeholder="Auto" /></div>
+          <div><label>Generator Load Limit (kW)</label><input id="admGenLim" type="number" min="0" /></div>
+        </div>
+        <button class="btn green" style="margin-top:12px;width:100%;" onclick="saveAdminSettings()">✓ Apply &amp; Sync to PC Inverter</button>
+        <div id="admMsg" style="font-size:12px;color:#86efac;margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📜 Backend Audit &amp; Settings Change Log</h3>
+      <div class="log-list" id="admLogs">No events yet.</div>
+    </div>
+  </div>
+
+  <script>
+    let loaded = false;
+    async function loadAdmin() {
+      try {
+        const res = await fetch('/api/admin/status', { cache: 'no-store' });
+        const j = await res.json();
+        document.getElementById('mCount').textContent = j.mobileCount ?? 0;
+        document.getElementById('oCount').textContent = j.onlineCount ?? 0;
+        document.getElementById('pSummary').textContent = `${(j.liveData?.foxPowerKw ?? 0).toFixed(1)} / ${(j.liveData?.meterPowerKw ?? 0).toFixed(1)} kW`;
+        document.getElementById('zSummary').textContent = j.zeroExportWriteEnabled ? (j.manualLimitKw != null ? `${j.manualLimitKw} kW CAP` : `AUTO (${j.config?.controller?.gridSetpointKw ?? 0} kW)`) : 'OFF';
+
+        const tb = document.getElementById('clientsTbody');
+        tb.innerHTML = (j.clients && j.clients.length)
+          ? j.clients.map(c => `<tr>
+              <td><strong>${c.device}</strong></td>
+              <td>${c.id}</td>
+              <td>${c.ip || '-'}</td>
+              <td>${c.lastSeenSec}s ago</td>
+              <td><span class="pill ${c.blocked ? 'off' : (c.online ? '' : 'off')}">${c.blocked ? 'BLOCKED' : (c.online ? 'ONLINE' : 'IDLE')}</span></td>
+              <td><button class="btn" style="padding:4px 8px;font-size:11px;background:${c.blocked ? '#16a34a' : '#dc2626'};" onclick="toggleDev('${c.id}')">${c.blocked ? 'Enable' : 'Disable'}</button></td>
+            </tr>`).join('')
+          : '<tr><td colspan="6" style="color:#94a3b8;">No active devices connected in last 60s.</td></tr>';
+
+        if (!loaded) {
+          document.getElementById('admZe').checked = !!j.zeroExportWriteEnabled;
+          document.getElementById('admGridSp').value = j.config?.controller?.gridSetpointKw ?? 0;
+          document.getElementById('admManLim').value = j.manualLimitKw ?? '';
+          document.getElementById('admGenLim').value = j.config?.controller?.genSetpointKw ?? 50;
+          loaded = true;
+        }
+
+        const logs = document.getElementById('admLogs');
+        logs.innerHTML = (j.adminEvents && j.adminEvents.length)
+          ? j.adminEvents.map(e => `<div class="log-item">[${new Date(e.ts).toLocaleTimeString()}] <strong>${e.action}</strong> (${e.source}): ${e.detail}</div>`).join('')
+          : 'No events yet.';
+      } catch {}
+    }
+
+    async function saveAdminSettings() {
+      const ze = document.getElementById('admZe').checked;
+      const gsp = Math.max(0, Number(document.getElementById('admGridSp').value));
+      const mlRaw = document.getElementById('admManLim').value;
+      const ml = mlRaw === '' ? null : Math.max(0, Number(mlRaw));
+      const gen = Math.max(0, Number(document.getElementById('admGenLim').value));
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Client-Id': 'ADMIN-PANEL' },
+        body: JSON.stringify({ gridSetpointKw: gsp, genSetpointKw: gen })
+      });
+      await fetch('/api/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Client-Id': 'ADMIN-PANEL' },
+        body: JSON.stringify({ zeroExportWrite: ze, limitKw: ml })
+      });
+      document.getElementById('admMsg').textContent = 'Settings queued & applied! Syncing with PC within 2.5s.';
+      loadAdmin();
+    }
+
+    async function toggleDev(cid) {
+      await fetch('/api/admin/toggle-device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: cid })
+      });
+      loadAdmin();
+    }
+
+    loadAdmin();
+    setInterval(loadAdmin, 2500);
+  </script>
+</body>
+</html>
