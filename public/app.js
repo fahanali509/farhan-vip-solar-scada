@@ -577,6 +577,12 @@ function initMobileSwipeTabs() {
 }
 
 let deferredPwaPrompt = null;
+(function initPwaInstallBtn() {
+  const btn = document.getElementById('pwaInstallBtn');
+  if (!btn) return;
+  const isStandalone = window.Capacitor || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  if (isStandalone) btn.style.display = 'none';
+})();
 window.addEventListener('beforeinstallprompt', (e) => {
   if (window.Capacitor) return;
   e.preventDefault();
@@ -590,12 +596,15 @@ window.addEventListener('appinstalled', () => {
   if (btn) btn.style.display = 'none';
 });
 async function installPwaApp() {
-  if (!deferredPwaPrompt) return;
-  deferredPwaPrompt.prompt();
-  await deferredPwaPrompt.userChoice.catch(() => {});
-  deferredPwaPrompt = null;
-  const btn = document.getElementById('pwaInstallBtn');
-  if (btn) btn.style.display = 'none';
+  if (deferredPwaPrompt) {
+    deferredPwaPrompt.prompt();
+    await deferredPwaPrompt.userChoice.catch(() => {});
+    deferredPwaPrompt = null;
+    const btn = document.getElementById('pwaInstallBtn');
+    if (btn) btn.style.display = 'none';
+    return;
+  }
+  alert('App install karne ke liye browser ke ⋮ / ⋯ menu se "Install App" ya "Add to Home Screen" par click karein.');
 }
 
 initMobileSwipeTabs();
