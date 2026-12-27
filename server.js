@@ -929,7 +929,87 @@ app.get('/api/report', (req, res) => {
   res.json({ date, entry, availableDates: dates });
 });
 
-app.get('/api/solar', (_req, res) => {
+// Active Mobile & Web Client Tracker + Admin Audit Log
+const activeClients = new Map();
+const blockedClients = new Set();
+const adminEvents = [];
+function logAdminEvent(action, detail, source = 'SCADA') {
+  adminEvents.unshift({ ts: new Date().toISOString(), action, detail, source });
+  if (adminEvents.length > 100) adminEvents.length = 100;
+}
+
+app.get('/admin', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const validUser = (config.appAuth?.username || 'farhan').trim();
+  const validPass = String(config.appAuth?.password || '7877').trim();
+  if (String(username || '').trim() === validUser && String(password || '').trim() === validPass) {
+    logAdminEvent('APP_LOGIN', `User "${validUser}" logged in`, req.headers['x-client-id'] || 'Mobile');
+    return res.json({ ok: true });
+  }
+  return res.status(401).json({ ok: false, error: 'Invalid User ID or Password' });
+});
+
+app.get('/api/admin/status', (_req, res) => {
+  const now = Date.now();
+  const clients = [];
+  for (const [id, c] of activeClients.entries()) {
+    if (now - c.lastSeenMs <= 60000) {
+      clients.push({
+        id,
+        device: c.device,
+        ip: c.ip,
+        ua: c.ua,
+        lastSeenSec: Math.round((now - c.lastSeenMs) / 1000),
+        online: (now - c.lastSeenMs) <= 15000,
+        blocked: blockedClients.has(id)
+      });
+    } else {
+      activeClients.delete(id);
+    }
+  }
+  res.json({
+    ok: true,
+    isCloud: IS_CLOUD,
+    onlineCount: clients.filter(c => c.online).length,
+    mobileCount: clients.filter(c => c.online && c.device.includes('Android')).length,
+    clients,
+    adminEvents: adminEvents.slice(0, 40),
+    liveData,
+    config,
+    zeroExportWriteEnabled,
+    pollTarget,
+    manualLimitKw
+  });
+});
+
+app.post('/api/admin/toggle-device', (req, res) => {
+  const cid = String(req.body?.clientId || '').trim();
+  if (!cid) return res.status(400).json({ error: 'clientId required' });
+  if (blockedClients.has(cid)) {
+    blockedClients.delete(cid);
+    logAdminEvent('DEVICE_ENABLED', `Enabled ${cid}`, 'ADMIN');
+  } else {
+    blockedClients.add(cid);
+    logAdminEvent('DEVICE_DISABLED', `Disabled ${cid}`, 'ADMIN');
+  }
+  res.json({ ok: true, blocked: blockedClients.has(cid) });
+});
+
+app.get('/api/solar', (req, res) => {
+  const cid = String(req.query.clientId || req.headers['x-client-id'] || '').trim();
+  if (cid && blockedClients.has(cid)) {
+    return res.status(403).json({ error: 'Device disabled by Admin' });
+  }
+  if (cid) {
+    const ua = String(req.headers['user-agent'] || '');
+    const dev = String(req.query.device || (ua.includes('Android') ? 'Android Mobile' : 'Web Browser'));
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    activeClients.set(cid, { device: dev, ip, ua: ua.slice(0, 80), lastSeenMs: Date.now() });
+  }
   res.json({ data: liveData, config, txLog, hourly24: history.hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw });
 });
 
@@ -951,6 +1031,7 @@ app.post('/api/control', async (req, res) => {
     pushLog('Zero-Export Auto PI enabled — switched polling to Both (Fox + ADL3000)');
   }
   if (mode === 'simulation' || mode === 'live') liveData.mode = mode;
+  logAdminEvent('CONTROL_UPDATE', JSON.stringify(req.body || {}), req.headers['x-client-id'] || 'Client');
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
   let writeStatus = null;
   if (comConnected && zeroExportWriteEnabled && typeof manualLimitKw === 'number') {
@@ -1010,6 +1091,7 @@ app.post('/api/config', (req, res) => {
   if (IS_CLOUD) {
     pendingCloudCommands.push({ path: '/api/config', body: req.body || {} });
   }
+  logAdminEvent('CONFIG_UPDATE', `Export=${config.controller.gridSetpointKw}kW Gen=${config.controller.genSetpointKw}kW`, req.headers['x-client-id'] || 'Client');
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
   res.json({ ok: true, config, data: liveData });
 });
