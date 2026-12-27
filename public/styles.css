@@ -245,9 +245,9 @@ input:checked + .slider:before { transform: translateX(22px); }
   .logo { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; filter: saturate(1.2); }
   .top-controls { width: auto; gap: 5px; flex-shrink: 0; }
   .icon-btn { padding: 5px 8px; font-size: 11px; white-space: nowrap; }
-  .badge-bar { display: flex; flex-wrap: nowrap; gap: 4px; width: 100%; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .badge-bar { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 4px; width: 100%; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .badge-bar::-webkit-scrollbar { display: none; }
-  .badge { padding: 3px 7px; font-size: 9.5px; white-space: nowrap; flex-shrink: 0; }
+  .badge { padding: 3px 6px; font-size: 9px; white-space: nowrap; flex-shrink: 0; }
 
   /* 4-Button Colorful Grid Navigation Bar */
   .mobile-tabs {
@@ -257,7 +257,7 @@ input:checked + .slider:before { transform: translateX(22px); }
   .m-tab {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     padding: 6px 3px; border-radius: 11px; border: 1.5px solid #cbd5e1;
-    background: #ffffff; color: #334155; cursor: pointer; transition: all 0.2s ease;
+    background: #ffffff; color: #334155; cursor: pointer; transition: none;
     min-width: 0;
   }
   .m-tab span { font-size: 14px; line-height: 1; filter: saturate(1.45); }

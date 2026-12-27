@@ -564,19 +564,15 @@ function initMobileSwipeTabs() {
       tabs.forEach((t, i) => t.classList.toggle('active', i === idx));
     });
   });
-  let scrollTimer = null;
+  let lastIdx = 0;
   mainLayout.addEventListener('scroll', () => {
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => {
-      const w = mainLayout.clientWidth || window.innerWidth;
-      if (w <= 0) return;
-      const idx = Math.round(mainLayout.scrollLeft / w);
+    const w = mainLayout.clientWidth || window.innerWidth;
+    if (w <= 0) return;
+    const idx = Math.max(0, Math.min(tabs.length - 1, Math.round(mainLayout.scrollLeft / w)));
+    if (idx !== lastIdx) {
+      lastIdx = idx;
       tabs.forEach((t, i) => t.classList.toggle('active', i === idx));
-      const activeBtn = tabs[idx];
-      if (activeBtn && activeBtn.scrollIntoView) {
-        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    }, 60);
+    }
   }, { passive: true });
 }
 
