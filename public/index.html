@@ -51,6 +51,13 @@
       <span id="modbusBadge" class="badge warn">● OFFLINE (DISCONNECTED)</span>
     </div>
 
+    <nav class="mobile-tabs" id="mobileTabs" aria-label="Dashboard Panels">
+      <button type="button" class="m-tab t0 active" data-slide="0"><span>⚡</span><small>Main Status</small></button>
+      <button type="button" class="m-tab t1" data-slide="1"><span>📊</span><small>Efficiency</small></button>
+      <button type="button" class="m-tab t2" data-slide="2"><span>🔌</span><small>Volt &amp; Amp</small></button>
+      <button type="button" class="m-tab t3" data-slide="3"><span>📅</span><small>24h Report</small></button>
+    </nav>
+
     <div class="main-layout">
       <!-- LEFT COLUMN: VIP 3D Cross-Flow SCADA + 24-Hour Report -->
       <div class="left-col">
@@ -167,8 +174,9 @@
           </div>
         </section>
 
-        <!-- 3-Phase Voltage, Current, Frequency & Power Factor Card (3 Boxes) -->
-        <section class="card ac-phase-card">
+        <!-- 3-Phase Voltage, Current, Frequency & Power Factor + PV Strings (One Page on Mobile) -->
+        <div class="volt-current-page">
+          <section class="card ac-phase-card">
           <div class="scada-head" style="margin-bottom:8px;">
             <span>⚡ 3-Phase AC Voltage, Current, Hz &amp; Power Factor</span>
             <span class="pill blue" id="pfTotalBadge">PF: 1.00</span>
@@ -218,6 +226,7 @@
             </table>
           </div>
         </section>
+        </div>
       </div>
     </div>
 

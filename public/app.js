@@ -550,6 +550,36 @@ async function submitAppLogin() {
   }
 })();
 
+function initMobileSwipeTabs() {
+  const tabsWrap = document.getElementById('mobileTabs');
+  const mainLayout = document.querySelector('.main-layout');
+  if (!tabsWrap || !mainLayout) return;
+  const tabs = Array.from(tabsWrap.querySelectorAll('.m-tab'));
+  tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.slide || 0);
+      const w = mainLayout.clientWidth || window.innerWidth;
+      mainLayout.scrollTo({ left: idx * w, behavior: 'smooth' });
+      tabs.forEach((t, i) => t.classList.toggle('active', i === idx));
+    });
+  });
+  let scrollTimer = null;
+  mainLayout.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      const w = mainLayout.clientWidth || window.innerWidth;
+      if (w <= 0) return;
+      const idx = Math.round(mainLayout.scrollLeft / w);
+      tabs.forEach((t, i) => t.classList.toggle('active', i === idx));
+      const activeBtn = tabs[idx];
+      if (activeBtn && activeBtn.scrollIntoView) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    }, 60);
+  }, { passive: true });
+}
+
+initMobileSwipeTabs();
 loadPorts();
 fetchSolar();
 setInterval(fetchSolar, 1400);

@@ -228,33 +228,97 @@ input:checked + .slider:before { transform: translateX(22px); }
 .modal-box input { width: 100%; padding: 7px; border-radius: 8px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 600; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
+.mobile-tabs { display: none; }
+.volt-current-page { display: contents; }
+.node-img { filter: saturate(1.32) contrast(1.08); }
+
 /* Mobile & Android APK Responsive Layout */
 @media (max-width: 768px) {
-  html, body { padding: 6px; overflow-x: hidden; max-width: 100vw; font-size: 13px; }
-  .app { gap: 8px; max-width: 100%; overflow-x: hidden; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { padding: 4px; margin: 0; width: 100%; max-width: 100vw; overflow-x: hidden; font-size: 12.5px; background: #e2e8f0; }
+  .app { gap: 6px; width: 100%; max-width: 100%; overflow-x: hidden; margin: 0 auto; }
   .desktop-only { display: none !important; }
-  .topbar { padding: 8px 10px; border-radius: 14px; }
-  .brand { gap: 8px; }
-  .brand h1 { font-size: 14px; }
-  .brand-sub { font-size: 10.5px; }
-  .logo { width: 36px; height: 36px; border-radius: 10px; }
-  .top-controls { width: auto; gap: 6px; }
-  .icon-btn { padding: 6px 10px; font-size: 11px; }
-  .badge-bar { gap: 5px; }
-  .badge { padding: 4px 9px; font-size: 10.5px; }
-  .card { padding: 10px; border-radius: 14px; }
-  .scada-head { font-size: 12.5px; margin-bottom: 8px; }
-  .cross-grid { grid-template-columns: 1fr 16px 1fr 16px 1fr; grid-template-rows: auto 20px auto 20px auto; }
-  .scada-node { padding: 6px 4px; border-radius: 10px; }
-  .node-img { width: 44px; height: 44px; border-radius: 8px; }
-  .n-title { font-size: 8.5px; }
-  .n-val { font-size: 12.5px; }
-  .n-sub { font-size: 8.5px; }
-  .energy-top { flex-direction: column; align-items: stretch; gap: 8px; }
+  .topbar { padding: 7px 9px; border-radius: 12px; width: 100%; max-width: 100%; min-width: 0; flex-wrap: wrap; gap: 6px; background: #ffffff; }
+  .brand { gap: 7px; min-width: 0; }
+  .brand h1 { font-size: 13.5px; }
+  .brand-sub { font-size: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; filter: saturate(1.2); }
+  .top-controls { width: auto; gap: 5px; }
+  .icon-btn { padding: 5px 9px; font-size: 11px; }
+  .badge-bar { gap: 4px; width: 100%; max-width: 100%; flex-wrap: wrap; }
+  .badge { padding: 3px 8px; font-size: 10px; }
+
+  /* 4-Button Colorful Grid Navigation Bar */
+  .mobile-tabs {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+    width: 100%; padding: 2px 0;
+  }
+  .m-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: 6px 3px; border-radius: 11px; border: 1.5px solid #cbd5e1;
+    background: #ffffff; color: #334155; cursor: pointer; transition: all 0.2s ease;
+    min-width: 0;
+  }
+  .m-tab span { font-size: 14px; line-height: 1; filter: saturate(1.45); }
+  .m-tab small { font-size: 9.5px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .m-tab.t0 { border-color: #fde68a; background: #fffbeb; color: #b45309; }
+  .m-tab.t1 { border-color: #bae6fd; background: #f0f9ff; color: #0369a1; }
+  .m-tab.t2 { border-color: #ddd6fe; background: #f5f3ff; color: #6d28d9; }
+  .m-tab.t3 { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+  .m-tab.active {
+    background: linear-gradient(135deg, #16a34a, #15803d); color: #ffffff;
+    border-color: #15803d; box-shadow: 0 3px 10px rgba(22, 163, 74, 0.35);
+  }
+
+  /* Full-Width White Swipeable Windows */
+  .main-layout {
+    display: flex !important; flex-direction: row !important;
+    width: 100%; max-width: 100%; min-width: 0;
+    overflow-x: auto; overflow-y: visible;
+    scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    gap: 0; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .main-layout::-webkit-scrollbar { display: none; }
+  .left-col, .right-col { display: contents !important; }
+  .main-layout > .left-col > .card,
+  .main-layout > .right-col > .card,
+  .volt-current-page {
+    flex: 0 0 100%; width: 100%; max-width: 100%; min-width: 0;
+    scroll-snap-align: start; scroll-snap-stop: always;
+    overflow-x: hidden;
+  }
+  .main-layout .card {
+    background: #ffffff; padding: 8px; border-radius: 14px; overflow-x: hidden;
+  }
+  .volt-current-page { display: flex; flex-direction: column; gap: 8px; order: 3; }
+  .scada-card { order: 1; }
+  .charts-card { order: 2; }
+  .report-card { order: 4; }
+
+  .scada-head, .report-head { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .scada-head h2, .report-head h3 { font-size: 12px; line-height: 1.25; }
+  .report-controls { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; }
+  .report-controls input { flex: 1; min-width: 110px; font-size: 11px; padding: 4px 6px; }
+
+  .cross-grid {
+    grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr);
+    grid-template-rows: auto 18px auto 18px auto;
+    width: 100%; max-width: 100%;
+  }
+  .scada-node { min-width: 0; padding: 5px 3px; border-radius: 10px; overflow: hidden; }
+  .node-img { width: 38px; height: 38px; border-radius: 8px; }
+  .n-title { font-size: 8px; line-height: 1.1; word-break: break-word; }
+  .n-val { font-size: 11.5px; }
+  .n-sub { font-size: 8px; }
+
+  .energy-top { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
   .seg-grid { gap: 6px; }
-  .seg-val { font-size: 20px; }
-  .phase-strip.three { grid-template-columns: 1fr; gap: 8px; }
+  .seg-val { font-size: 19px; }
+  .phase-strip.three { grid-template-columns: 1fr; gap: 6px; }
   .strings-table-wrap { max-width: 100%; overflow-x: auto; }
+  .strings-table { font-size: 11px; }
+  .strings-table th, .strings-table td { padding: 5px 6px; }
+  .totals-strip { font-size: 11px; }
   .grid-2 { grid-template-columns: 1fr; }
   .vip-modal { max-height: 90vh; overflow-y: auto; }
 }
