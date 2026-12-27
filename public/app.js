@@ -212,7 +212,8 @@ async function fetchSolar() {
       document.getElementById('brandCompany').textContent = config.branding.company || 'FARHAN ELECTRONICS';
       document.getElementById('brandPhone').textContent = config.branding.phone || '';
     }
-    document.getElementById('liveClock').textContent = new Date().toLocaleString();
+    const lcEl = document.getElementById('liveClock');
+    if (lcEl) lcEl.textContent = new Date().toLocaleString();
 
     const btn = document.getElementById('comConnectBtn');
     if (btn) {
