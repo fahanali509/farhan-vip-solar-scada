@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0284c7" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Farhan Electronics — VIP Solar SCADA</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">☀️</div>
+        <div>
+          <h1 id="brandCompany">FARHAN ELECTRONICS</h1>
+          <p class="brand-sub"><span id="brandPhone">0321-7600273</span> • <span id="liveClock">--</span></p>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <select id="pollTargetSelect" class="com-select" onchange="changePollTarget()" title="Device Filter">
+          <option value="both">Both (Meter + Fox)</option>
+          <option value="adl">Meter Only</option>
+          <option value="fox">Fox Only</option>
+        </select>
+        <select id="comPortSelect" class="com-select" title="COM Port"></select>
+        <input id="comBaudInput" class="com-baud" type="number" value="9600" title="Baud Rate" />
+        <button id="comConnectBtn" class="icon-btn connect-btn" onclick="toggleComConnect()">🔌 Connect</button>
+        <button id="modeBtn" class="icon-btn sim-btn" onclick="toggleSimMode()">🧪 Sim</button>
+        <button class="icon-btn" onclick="openTxModal()">📡 TX/RX Log</button>
+        <button class="icon-btn" onclick="openSettings()">⚙️ Settings</button>
+        <button class="icon-btn stop-btn" onclick="exitApp()">🛑 Exit</button>
+      </div>
+    </header>
+
+    <div class="badge-bar">
+      <span id="foxStatePill" class="badge ok">STANDBY</span>
+      <span id="genBadge" class="badge sim">⚡ GRID MODE</span>
+      <span id="modbusBadge" class="badge warn">● DISCONNECTED (PORT FREE)</span>
+      <span id="rxTxPill" class="badge info">TX: 0 | RX: 0</span>
+    </div>
+
+    <div class="main-layout">
+      <!-- LEFT COLUMN: VIP 3D Cross-Flow SCADA + 24-Hour Report -->
+      <div class="left-col">
+        <section class="card scada-card">
+          <div class="scada-head">
+            <span>⚡ Live 3D Solar, Factory, WAPDA &amp; Generator Flow</span>
+            <span class="pill blue" id="dailyProdBadge">Daily PV: 0.0 kWh</span>
+          </div>
+
+          <div class="cross-grid">
+            <div class="scada-node load-node">
+              <img src="img/factory.jpg" alt="Factory Load" class="node-img" />
+              <div class="n-title">FACTORY / LOAD</div>
+              <div class="n-val" id="flowLoad">0.00 kW</div>
+              <div class="n-sub" id="flowLoadDay">Today: 0.0 kWh</div>
+            </div>
+
+            <div class="pipe-v p-top"><div class="flow-dot up" id="loadPipe"></div></div>
+
+            <div class="scada-node pv-node">
+              <img src="img/solar.jpg" alt="Solar Panels" class="node-img" />
+              <div class="n-title">SOLAR PANELS (PV)</div>
+              <div class="n-val" id="flowFox">0.00 kW</div>
+              <div class="n-sub" id="flowPvDay">Daily: 0.0 kWh</div>
+            </div>
+
+            <div class="pipe-h p-left"><div class="flow-dot right" id="pvPipe"></div></div>
+
+            <div class="scada-node inv-node">
+              <img src="img/fox-125kw.jpg" alt="Fox Inverter 125 kW" class="node-img" />
+              <div class="n-title">FOX INVERTER 125 kW</div>
+              <div class="n-val" id="flowFoxOut">0.0%</div>
+              <div class="n-sub" id="flowFoxFault">Fault: 0</div>
+            </div>
+
+            <div class="pipe-h p-right"><div class="flow-dot right" id="gridPipe"></div></div>
+
+            <div class="scada-node grid-node">
+              <img src="img/grid.jpg" alt="WAPDA Grid" class="node-img" />
+              <div class="n-title">WAPDA / GRID</div>
+              <div class="n-val" id="flowMeter">0.00 kW</div>
+              <div class="n-sub" id="flowMeterDir">Idle</div>
+              <div class="n-sub" id="flowGridImp">Today Imp: 0.00 kWh</div>
+            </div>
+
+            <div class="pipe-v p-bot"><div class="flow-dot up paused" id="genPipe"></div></div>
+
+            <div class="scada-node gen-node" id="genNode">
+              <img src="img/generator.jpg" alt="Generator" class="node-img" />
+              <div class="n-title">GENERATOR</div>
+              <div class="n-val" id="flowGen">0.00 kW</div>
+              <div class="n-sub" id="flowGenSub">STANDBY</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 24-Hour Grid & Factory Consumption Report -->
+        <section class="card report-card">
+          <div class="scada-head">
+            <span>📊 24-Hour WAPDA Grid &amp; Factory Consumption Report</span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="date" id="reportDateInput" onchange="loadReportByDate()" style="padding:4px 8px;border-radius:8px;border:1.5px solid #cbd5e1;font-weight:700;font-size:12px;" />
+              <button class="btn-ai ghost" onclick="reset24hReport()">🔄 Reset Today</button>
+              <button class="btn-ai secondary" onclick="export24hCsv()">⬇ Export CSV</button>
+            </div>
+          </div>
+          <div id="chart24h" class="chart-24h"></div>
+          <div class="report-summary" id="report24Summary">
+            Today — PV: <strong>0 kWh</strong> • Grid Import: <strong>0 kWh</strong> • Grid Export: <strong>0 kWh</strong> • Factory Load: <strong>0 kWh</strong>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Efficiency + Big Digital Energy Cards + Controls + PV Strings Index -->
+      <div class="right-col">
+        <section class="card charts-card">
+          <div class="energy-top">
+            <div class="eff-box">
+              <h4>EFFICIENCY</h4>
+              <div class="eff-ring-wrap">
+                <svg viewBox="0 0 120 120" class="donut-lg" id="effCycle"></svg>
+                <div class="eff-center" id="effVal">0%</div>
+              </div>
+              <div id="effKwVal" style="margin-top:6px;font-size:16px;font-weight:800;color:#0f766e;">0.00 kW</div>
+            </div>
+            <div class="seg-grid">
+              <div class="seg-card seg-blue">
+                <span class="seg-lbl">TODAY PV</span>
+                <span class="seg-val" id="todayUnits">0.0</span>
+                <span class="seg-unit">kWh</span>
+              </div>
+              <div class="seg-card seg-purple">
+                <span class="seg-lbl">MONTH PV</span>
+                <span class="seg-val" id="monthUnits">0.0</span>
+                <span class="seg-unit">kWh</span>
+              </div>
+              <div class="seg-card seg-green">
+                <span class="seg-lbl">YEAR PV</span>
+                <span class="seg-val" id="yearUnits">0.0</span>
+                <span class="seg-unit">kWh</span>
+              </div>
+              <div class="seg-card seg-amber">
+                <span class="seg-lbl">TOTAL PV</span>
+                <span class="seg-val" id="totPvKwh">0</span>
+                <span class="seg-unit">kWh</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="totals-strip">
+            <span>Today Import: <strong id="todayImpVal">0.00 kWh</strong></span>
+            <span>Today Consumption: <strong id="todayLoadVal">0.00 kWh</strong></span>
+            <span>Total Import: <strong id="totImpKwh">0 kWh</strong></span>
+          </div>
+        </section>
+
+        <!-- 3-Phase Voltage, Current, Frequency & Power Factor Card (3 Boxes) -->
+        <section class="card ac-phase-card">
+          <div class="scada-head" style="margin-bottom:8px;">
+            <span>⚡ 3-Phase AC Voltage, Current, Hz &amp; Power Factor</span>
+            <span class="pill blue" id="pfTotalBadge">PF: 1.00</span>
+          </div>
+          <div class="phase-strip three">
+            <div class="phase-chip p1">
+              <span class="ph-lbl">PHASE L1</span>
+              <strong class="ph-volt" id="ph1Volt">0.0 V</strong>
+              <span class="ph-amp" id="ph1Amp">0.0 A</span>
+              <span class="ph-meta" id="ph1Meta">50.00 Hz • PF 1.00</span>
+            </div>
+            <div class="phase-chip p2">
+              <span class="ph-lbl">PHASE L2</span>
+              <strong class="ph-volt" id="ph2Volt">0.0 V</strong>
+              <span class="ph-amp" id="ph2Amp">0.0 A</span>
+              <span class="ph-meta" id="ph2Meta">50.00 Hz • PF 1.00</span>
+            </div>
+            <div class="phase-chip p3">
+              <span class="ph-lbl">PHASE L3</span>
+              <strong class="ph-volt" id="ph3Volt">0.0 V</strong>
+              <span class="ph-amp" id="ph3Amp">0.0 A</span>
+              <span class="ph-meta" id="ph3Meta">50.00 Hz • PF 1.00</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Colorful PV Strings Table -->
+        <section class="card strings-card">
+          <div class="scada-head">
+            <span>🔋 Fox 125 kW — 20 PV Strings (10 MPPT × 2)</span>
+            <button id="scanFoxBtn" class="btn-ai secondary" onclick="scanFoxStrings()">🔍 Scan Strings</button>
+          </div>
+          <div id="scanResultBanner" style="display:none;margin:0 0 8px 0;padding:8px 10px;border-radius:8px;background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:12px;font-weight:700;word-break:break-word;"></div>
+          <div class="strings-table-wrap">
+            <table class="strings-table">
+              <thead>
+                <tr>
+                  <th>String</th>
+                  <th>MPPT</th>
+                  <th>Voltage (V)</th>
+                  <th>Current (A)</th>
+                  <th>Power (kW)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="stringsTbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="status-strip">
+      <span>Status: <strong id="stripState">STANDBY</strong></span>
+      <span>Fault (0xA069): <strong id="stripFault">NORMAL (0)</strong></span>
+      <span>CT / PT: <strong id="stripCt">60 / 1</strong></span>
+      <span>PI Integral: <strong id="stripPi">0</strong></span>
+      <span>Updated: <strong id="diagTime">--</strong></span>
+    </footer>
+  </div>
+
+  <!-- TX/RX Hex Log Modal -->
+  <div id="txModal" class="modal hidden">
+    <div class="modal-box" style="max-width:620px;">
+      <div class="scada-head">
+        <span>📡 Live RS485 TX / RX Hex Log</span>
+        <span id="rxStatusText" class="muted">PORT FREE</span>
+      </div>
+      <pre id="txLogBox" class="tx-log" style="max-height:320px;">Waiting for Connect...</pre>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeTxModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-box vip-modal">
+      <div class="vip-modal-head">
+        <h3>⚙️ VIP System Settings &amp; Controller Parameters</h3>
+        <button class="btn-cancel" onclick="closeSettings()" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="vip-sec sec-blue">
+        <div class="vip-sec-title">🏷️ Branding, Serial Port &amp; Mobile/Cloud Server</div>
+        <div class="grid-2">
+          <div><label>Header Title</label><input id="cfgCompany" /></div>
+          <div><label>Phone Number</label><input id="cfgPhone" /></div>
+          <div><label>COM Port</label><input id="cfgPort" /></div>
+          <div><label>Baud Rate</label><input id="cfgBaud" type="number" /></div>
+          <div style="grid-column:1/-1;"><label>Mobile / Cloud Server URL (blank = local, e.g. https://your-app.onrender.com or http://192.168.1.10:4100)</label><input id="cfgApiBase" placeholder="http://192.168.1.x:4100 or https://...onrender.com" /></div>
+        </div>
+      </div>
+      <div class="vip-sec sec-purple">
+        <div class="vip-sec-title">⚡ Inverter &amp; Energy Meter</div>
+        <div class="grid-2">
+          <div><label>Fox ID / Rated kW</label><div style="display:flex;gap:6px;"><input id="cfgFoxId" type="number" /><input id="cfgRatedKw" type="number" /></div></div>
+          <div><label>Meter ID / CT / PT</label><div style="display:flex;gap:6px;"><input id="cfgMeterId" type="number" /><input id="cfgCt" type="number" /><input id="cfgPt" type="number" /></div></div>
+        </div>
+      </div>
+      <div class="vip-sec sec-green">
+        <div class="vip-sec-title">🎛️ Zero-Export, Export Limit &amp; Generation Control</div>
+        <div class="grid-2">
+          <div><label>Enable Zero-Export / Limit Control</label><label class="switch" style="margin-top:4px;"><input type="checkbox" id="cfgZeroExportEnable" /><span class="slider"></span></label></div>
+          <div><label>Max Grid Export Limit (kW) (0 = Zero Export)</label><input id="cfgGridSp" type="number" min="0" /></div>
+          <div><label>Fixed Generation Limit (kW) (blank = Auto)</label><input id="cfgManualLimitKw" type="number" min="0" placeholder="Auto (Zero-Export)" /></div>
+          <div><label>Generator Load Limit (kW)</label><input id="cfgGenLimitKw" type="number" min="0" /></div>
+          <div><label>Gen Soft-Start Init %</label><input id="cfgGenStartPct" type="number" step="0.5" /></div>
+          <div><label>Gen Soft-Start Ramp %/step</label><input id="cfgGenRampPct" type="number" step="0.5" /></div>
+        </div>
+      </div>
+      <div class="vip-sec sec-amber">
+        <div class="vip-sec-title">📊 Monthly &amp; Yearly Baseline (kWh)</div>
+        <div class="grid-2">
+          <div><label>This Month PV so far (kWh)</label><input id="cfgMonthPv" type="number" placeholder="Optional" /></div>
+          <div><label>This Year PV so far (kWh)</label><input id="cfgYearPv" type="number" placeholder="Optional" /></div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeSettings()">Cancel</button>
+        <button class="btn-save" onclick="saveSettings()">✓ Save All Settings</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

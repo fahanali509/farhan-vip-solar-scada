@@ -1,0 +1,489 @@
+let latestConfig = null;
+let latestHourly = [];
+let selectedReportDate = '';
+
+function getApiBase() {
+  const saved = (localStorage.getItem('scadaApiBase') || '').trim().replace(/\/+$/, '');
+  if (saved) return saved;
+  // Inside Capacitor Android WebView, origin is https://localhost (no port 4100)
+  if (window.Capacitor || (window.location.hostname === 'localhost' && !window.location.port)) {
+    return '';
+  }
+  return '';
+}
+function apiUrl(path) {
+  const base = getApiBase();
+  return base ? `${base}${path}` : path;
+}
+function apiFetch(path, opts) {
+  const url = apiUrl(path);
+  if ((window.Capacitor || (window.location.hostname === 'localhost' && !window.location.port)) && !getApiBase()) {
+    return Promise.reject(new Error('Set Server URL in Settings'));
+  }
+  return fetch(url, opts);
+}
+
+async function loadReportByDate() {
+  const inp = document.getElementById('reportDateInput');
+  selectedReportDate = inp ? inp.value : '';
+  const today = new Date().toISOString().slice(0, 10);
+  if (!selectedReportDate || selectedReportDate === today) {
+    selectedReportDate = '';
+    fetchSolar();
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/report?date=${encodeURIComponent(selectedReportDate)}`);
+    const { entry } = await res.json();
+    if (entry && entry.hourly24) {
+      render24hChart(entry.hourly24);
+      document.getElementById('report24Summary').innerHTML =
+        `${entry.date} — PV: <strong>${entry.pvKwh} kWh</strong> • Grid Import: <strong>${entry.importKwh} kWh</strong> • Grid Export: <strong>${entry.exportKwh} kWh</strong> • Factory Load: <strong>${entry.loadKwh} kWh</strong>`;
+    } else {
+      alert(`No saved report for ${selectedReportDate}`);
+    }
+  } catch {}
+}
+
+function drawEffRing(pct) {
+  const r = 44, circ = 2 * Math.PI * r;
+  const len = (pct / 100) * circ;
+  document.getElementById('effCycle').innerHTML = `
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="15" />
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="#16a34a" stroke-width="15" stroke-dasharray="${len} ${circ}" />
+  `;
+}
+
+async function loadPorts() {
+  try {
+    const res = await apiFetch('/api/ports');
+    const { ports } = await res.json();
+    const sel = document.getElementById('comPortSelect');
+    const cur = sel.value || latestConfig?.serial?.port || 'COM13';
+    sel.innerHTML = ports.map(p => `<option value="${p.path}">${p.path}</option>`).join('');
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  } catch {}
+}
+
+async function toggleComConnect() {
+  const btn = document.getElementById('comConnectBtn');
+  if (btn.classList.contains('connected')) {
+    await apiFetch('/api/com/disconnect', { method: 'POST' });
+    fetchSolar();
+    return;
+  }
+  const port = document.getElementById('comPortSelect').value || 'COM13';
+  const baudRate = Number(document.getElementById('comBaudInput').value) || 9600;
+  const res = await apiFetch('/api/com/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ port, baudRate })
+  });
+  const data = await res.json();
+  if (!res.ok) alert('COM Open Error: ' + (data.error || 'Access denied'));
+  fetchSolar();
+}
+
+async function changePollTarget() {
+  const target = document.getElementById('pollTargetSelect').value;
+  await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target })
+  });
+  fetchSolar();
+}
+
+async function toggleSimMode() {
+  const next = latestConfig && document.getElementById('modeBtn').dataset.mode === 'simulation' ? 'live' : 'simulation';
+  await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: next })
+  });
+  fetchSolar();
+}
+
+async function exitApp() {
+  if (!confirm('Close dashboard and release COM port?')) return;
+  await apiFetch('/api/shutdown', { method: 'POST' });
+  window.close();
+}
+
+function render24hChart(hourly) {
+  latestHourly = hourly || [];
+  const box = document.getElementById('chart24h');
+  if (!box || !hourly) return;
+  const maxVal = Math.max(1, ...hourly.map(h => Math.max(h.importKwh + h.pvKwh, 1)));
+  box.innerHTML = hourly.map(h => {
+    const impH = Math.round((h.importKwh / maxVal) * 88);
+    const pvH = Math.round((h.pvKwh / maxVal) * 88);
+    return `<div class="bar-col" title="${h.label} | PV:${h.pvKwh} Imp:${h.importKwh} Exp:${h.exportKwh} Load:${h.loadKwh} kWh">
+      <div class="bar-stack">
+        <div class="bar-imp" style="height:${impH}px"></div>
+        <div class="bar-pv" style="height:${pvH}px"></div>
+      </div>
+      <span class="bar-lbl">${h.hour % 3 === 0 ? h.hour : ''}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderStringsTable(strings) {
+  const tbody = document.getElementById('stringsTbody');
+  if (!tbody || !Array.isArray(strings)) return;
+  tbody.innerHTML = strings.map(s => {
+    const active = s.v > 10 || s.a > 0.1;
+    const mppt = Math.ceil(s.id / 2);
+    return `<tr>
+      <td><strong>PV${s.id}</strong></td>
+      <td><span class="mppt-tag">M${mppt}</span></td>
+      <td style="color:#0284c7">${s.v.toFixed(1)} V</td>
+      <td style="color:#9333ea">${s.a.toFixed(2)} A</td>
+      <td style="color:#16a34a">${s.kw.toFixed(2)} kW</td>
+      <td><span class="str-pill ${active ? 'on' : 'idle'}">${active ? 'ACTIVE' : 'IDLE'}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+async function reset24hReport() {
+  await apiFetch('/api/report/reset', { method: 'POST' });
+  fetchSolar();
+}
+
+function export24hCsv() {
+  const rows = ['Hour,PV_kWh,Grid_Import_kWh,Grid_Export_kWh,Factory_Load_kWh,Avg_Grid_kW'];
+  latestHourly.forEach(h => rows.push(`${h.label},${h.pvKwh},${h.importKwh},${h.exportKwh},${h.loadKwh},${h.avgGridKw}`));
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `farhan-24h-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+}
+
+async function saveInlineBase(which) {
+  const payload = {};
+  if (which === 'month') {
+    const v = document.getElementById('inlineMonthBase').value;
+    if (v === '') return;
+    payload.priorMonthPvKwh = Number(v);
+    document.getElementById('inlineMonthBase').value = '';
+  } else {
+    const v = document.getElementById('inlineYearBase').value;
+    if (v === '') return;
+    payload.priorYearPvKwh = Number(v);
+    document.getElementById('inlineYearBase').value = '';
+  }
+  await apiFetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  fetchSolar();
+}
+
+async function fetchSolar() {
+  try {
+    const res = await apiFetch('/api/solar', { cache: 'no-store' });
+    const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw } = await res.json();
+    latestConfig = config;
+    latestZeroExportEnabled = !!zeroExportWriteEnabled;
+    latestManualLimitKw = (typeof manualLimitKw === 'number') ? manualLimitKw : null;
+
+    const ptSel = document.getElementById('pollTargetSelect');
+    if (ptSel && pollTarget && document.activeElement !== ptSel) ptSel.value = pollTarget;
+
+    if (config.branding) {
+      document.getElementById('brandCompany').textContent = config.branding.company || 'FARHAN ELECTRONICS';
+      document.getElementById('brandPhone').textContent = config.branding.phone || '';
+    }
+    document.getElementById('liveClock').textContent = new Date().toLocaleString();
+
+    const btn = document.getElementById('comConnectBtn');
+    btn.textContent = data.comConnected ? '🔌 Disconnect' : '🔌 Connect';
+    btn.classList.toggle('connected', !!data.comConnected);
+
+    const modeBtn = document.getElementById('modeBtn');
+    modeBtn.dataset.mode = data.mode;
+    modeBtn.textContent = data.mode === 'simulation' ? '🧪 Sim ON' : '📡 Live';
+
+    document.getElementById('flowFox').textContent = `${data.foxPowerKw.toFixed(2)} kW`;
+    document.getElementById('flowPvDay').textContent = `Daily: ${data.dailyFoxKwh.toFixed(1)} kWh`;
+    document.getElementById('flowFoxOut').textContent = `Out: ${data.inverterOutputPct.toFixed(1)}%`;
+    document.getElementById('flowFoxFault').textContent = data.foxFaultCode === 0 ? 'Fault: 0 (OK)' : `Fault: ${data.foxFaultCode}`;
+    document.getElementById('flowLoad').textContent = `${data.loadPowerKw.toFixed(2)} kW`;
+    document.getElementById('flowLoadDay').textContent = `Today: ${data.todayLoadKwh.toFixed(2)} kWh`;
+    document.getElementById('flowGridImp').textContent = `Today Imp: ${data.todayImportKwh.toFixed(2)} kWh`;
+    document.getElementById('pvPipe').classList.toggle('paused', data.foxPowerKw <= 0.05);
+    document.getElementById('loadPipe').classList.toggle('paused', data.loadPowerKw <= 0.05);
+
+    if (data.genActive) {
+      document.getElementById('flowMeter').textContent = '0.00 kW';
+      document.getElementById('flowMeterDir').textContent = 'Grid Off';
+      document.getElementById('flowGen').textContent = `${Math.abs(data.meterPowerKw).toFixed(2)} kW`;
+      document.getElementById('flowGenSub').textContent = 'SYNC ACTIVE';
+      document.getElementById('genNode').classList.add('active');
+      document.getElementById('genPipe').classList.remove('paused');
+      document.getElementById('gridPipe').classList.add('paused');
+    } else {
+      document.getElementById('flowMeter').textContent = `${Math.abs(data.meterPowerKw).toFixed(2)} kW`;
+      const isExporting = data.meterPowerKw > 0.1 && data.foxPowerKw > 0;
+      document.getElementById('flowMeterDir').textContent = isExporting ? 'Exporting ↑' : 'Importing ↓';
+      document.getElementById('flowGen').textContent = '0.00 kW';
+      document.getElementById('flowGenSub').textContent = 'STANDBY';
+      document.getElementById('genNode').classList.remove('active');
+      document.getElementById('genPipe').classList.add('paused');
+      const gp = document.getElementById('gridPipe');
+      gp.className = 'flow-dot ' + (isExporting ? 'right' : 'left');
+      if (!data.comConnected && data.mode !== 'simulation') gp.classList.add('paused');
+    }
+
+    document.getElementById('foxStatePill').textContent = data.foxState;
+    document.getElementById('genBadge').textContent = data.genActive ? '⚙️ GENERATOR SYNC' : '⚡ GRID MODE';
+    document.getElementById('genBadge').className = 'badge ' + (data.genActive ? 'gen' : 'sim');
+    const mb = document.getElementById('modbusBadge');
+    mb.textContent = `● ${data.modbusStatus}`;
+    mb.className = 'badge ' + (data.rxOk || data.mode === 'simulation' ? 'ok' : 'warn');
+    document.getElementById('rxTxPill').textContent = `TX: ${data.txCount} | RX: ${data.rxCount}`;
+    document.getElementById('dailyProdBadge').textContent = `Daily PV: ${data.dailyFoxKwh.toFixed(1)} kWh`;
+
+    const eff = Math.min(100, Math.max(0, Math.round(data.inverterOutputPct)));
+    drawEffRing(eff);
+    document.getElementById('effVal').textContent = `${eff}%`;
+    const effKw = document.getElementById('effKwVal');
+    if (effKw) effKw.textContent = `${data.foxPowerKw.toFixed(2)} kW`;
+
+    document.getElementById('todayUnits').textContent = `${data.dailyFoxKwh.toFixed(1)}`;
+    document.getElementById('monthUnits').textContent = `${data.monthFoxKwh.toFixed(1)}`;
+    document.getElementById('yearUnits').textContent = `${data.yearFoxKwh.toFixed(1)}`;
+    document.getElementById('totPvKwh').textContent = `${Math.round(data.totalFoxKwh)}`;
+
+    document.getElementById('todayImpVal').textContent = `${data.todayImportKwh.toFixed(2)} kWh`;
+    document.getElementById('todayLoadVal').textContent = `${data.todayLoadKwh.toFixed(2)} kWh`;
+    document.getElementById('totImpKwh').textContent = `${data.totalImportKwh} kWh`;
+
+    if (!selectedReportDate) {
+      const rdi = document.getElementById('reportDateInput');
+      if (rdi && !rdi.value) rdi.value = new Date().toISOString().slice(0, 10);
+      document.getElementById('report24Summary').innerHTML =
+        `Today — PV: <strong>${data.dailyFoxKwh} kWh</strong> • Grid Import: <strong>${data.todayImportKwh.toFixed(2)} kWh</strong> • Grid Export: <strong>${data.todayExportKwh} kWh</strong> • Factory Load: <strong>${data.todayLoadKwh.toFixed(2)} kWh</strong>`;
+      render24hChart(hourly24);
+    }
+    renderStringsTable(data.pvStrings);
+    const fStr = `${(data.gridFreqHz || 50.0).toFixed(2)} Hz`;
+    const ph = data.acPhases || { v1: 0, v2: 0, v3: 0, a1: 0, a2: 0, a3: 0, pf1: 1, pf2: 1, pf3: 1 };
+    document.getElementById('pfTotalBadge').textContent = `PF: ${(data.powerFactor ?? 1.0).toFixed(2)}`;
+    document.getElementById('ph1Volt').textContent = `${ph.v1.toFixed(1)} V`;
+    document.getElementById('ph1Amp').textContent = `${ph.a1.toFixed(1)} A`;
+    document.getElementById('ph1Meta').textContent = `${fStr} • PF ${(ph.pf1 ?? 1).toFixed(2)}`;
+    document.getElementById('ph2Volt').textContent = `${ph.v2.toFixed(1)} V`;
+    document.getElementById('ph2Amp').textContent = `${ph.a2.toFixed(1)} A`;
+    document.getElementById('ph2Meta').textContent = `${fStr} • PF ${(ph.pf2 ?? 1).toFixed(2)}`;
+    document.getElementById('ph3Volt').textContent = `${ph.v3.toFixed(1)} V`;
+    document.getElementById('ph3Amp').textContent = `${ph.a3.toFixed(1)} A`;
+    document.getElementById('ph3Meta').textContent = `${fStr} • PF ${(ph.pf3 ?? 1).toFixed(2)}`;
+
+    document.getElementById('txLogBox').textContent = (txLog && txLog.length) ? txLog.join('\n') : 'Port free. Click Connect to start reading.';
+    document.getElementById('rxStatusText').textContent = data.rxInfo;
+
+    document.getElementById('stripState').textContent = data.foxState;
+    document.getElementById('stripFault').textContent = data.foxFaultCode === 0 ? 'NORMAL (0)' : `FAULT ${data.foxFaultCode}`;
+    document.getElementById('stripCt').textContent = `${data.ctValue} / ${data.ptValue}`;
+    document.getElementById('stripPi').textContent = data.piIntegral;
+    document.getElementById('diagTime').textContent = new Date(data.lastUpdated).toLocaleTimeString();
+
+    const wlt = document.getElementById('writeLimitToggle');
+    if (wlt) wlt.checked = !!zeroExportWriteEnabled;
+    const lst = document.getElementById('limitStatusText');
+    if (lst) lst.textContent = data.limitWriteStatus || (zeroExportWriteEnabled ? 'ACTIVE' : 'OFF (blank = Auto PI)');
+    const sgr = document.getElementById('simGenRow');
+    if (sgr) sgr.style.display = data.mode === 'simulation' ? 'flex' : 'none';
+  } catch {}
+}
+
+async function saveSetpoints() {
+  const res = await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      gridSetpointKw: Number(document.getElementById('gridSpInput').value),
+      genSetpointKw: Number(document.getElementById('genSpInput').value)
+    })
+  });
+  if (res.ok) {
+    const b = document.getElementById('saveSpBtn');
+    if (b) { b.textContent = '✓ Saved'; setTimeout(() => { b.textContent = 'Set'; }, 1200); }
+  }
+  fetchSolar();
+}
+
+async function saveManualLimit() {
+  const raw = document.getElementById('manualLimitInput').value;
+  const clamped = raw === '' ? null : Math.max(0, Number(raw));
+  if (clamped !== null) document.getElementById('manualLimitInput').value = clamped;
+  const payload = { limitKw: clamped };
+  if (clamped !== null) {
+    payload.zeroExportWrite = true;
+    const tgl = document.getElementById('writeLimitToggle');
+    if (tgl) tgl.checked = true;
+  }
+  const res = await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) {
+    const b = document.getElementById('saveLimitBtn');
+    if (data.writeStatus && data.writeStatus.startsWith('ERR')) {
+      if (b) { b.textContent = '⚠ ERR'; setTimeout(() => { b.textContent = 'Apply'; }, 2000); }
+      alert('Fox Limit Write Error: ' + data.writeStatus);
+    } else if (b) {
+      b.textContent = '✓ Applied';
+      setTimeout(() => { b.textContent = 'Apply'; }, 1200);
+    }
+  }
+  fetchSolar();
+}
+
+async function toggleZeroWrite() {
+  const checked = document.getElementById('writeLimitToggle').checked;
+  const raw = document.getElementById('manualLimitInput').value;
+  const payload = { zeroExportWrite: checked };
+  if (checked && raw !== '') payload.limitKw = Math.max(0, Number(raw));
+  await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  fetchSolar();
+}
+
+async function toggleSimGen() {
+  await apiFetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ simGen: document.getElementById('simGenToggle').checked })
+  });
+  fetchSolar();
+}
+
+async function scanFoxStrings() {
+  const btn = document.getElementById('scanFoxBtn');
+  const banner = document.getElementById('scanResultBanner');
+  if (btn) { btn.disabled = true; btn.textContent = 'Scanning...'; }
+  if (banner) {
+    banner.style.display = 'block';
+    banner.textContent = 'Scanning Fox registers (0x9C40..0x9CE0 & 39070..39090)... please wait ~8s';
+  }
+  try {
+    const res = await apiFetch('/api/fox/scan-strings', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+      if (banner) banner.textContent = data.error || 'Connect COM port first.';
+      alert(data.error || 'Connect COM port first.');
+    } else {
+      if (banner) {
+        banner.style.display = 'block';
+        banner.textContent = 'SCAN RESULT: ' + (data.scanResultText || 'No data');
+      }
+      openTxModal();
+      fetchSolar();
+    }
+  } catch (e) {
+    if (banner) banner.textContent = 'Scan Error: ' + e.message;
+    alert(e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 Scan Strings'; }
+  }
+}
+
+function openTxModal() { document.getElementById('txModal').classList.remove('hidden'); }
+function closeTxModal() { document.getElementById('txModal').classList.add('hidden'); }
+
+let latestZeroExportEnabled = false;
+let latestManualLimitKw = null;
+
+function openSettings() {
+  const apiInp = document.getElementById('cfgApiBase');
+  if (apiInp) apiInp.value = localStorage.getItem('scadaApiBase') || '';
+  if (latestConfig) {
+    document.getElementById('cfgCompany').value = latestConfig.branding?.company || 'FARHAN ELECTRONICS';
+    document.getElementById('cfgPhone').value = latestConfig.branding?.phone || '';
+    document.getElementById('cfgPort').value = latestConfig.serial?.port || 'COM13';
+    document.getElementById('cfgBaud').value = latestConfig.serial?.baudRate || 9600;
+    document.getElementById('cfgFoxId').value = latestConfig.foxInverter?.slaveId || 1;
+    document.getElementById('cfgRatedKw').value = latestConfig.foxInverter?.ratedKw || 125;
+    document.getElementById('cfgMeterId').value = latestConfig.adl3000Meter?.slaveId || 11;
+    document.getElementById('cfgCt').value = latestConfig.adl3000Meter?.ctValue || 60;
+    document.getElementById('cfgPt').value = latestConfig.adl3000Meter?.ptValue || 1;
+    document.getElementById('cfgMonthPv').value = '';
+    document.getElementById('cfgYearPv').value = '';
+    document.getElementById('cfgZeroExportEnable').checked = !!latestZeroExportEnabled;
+    document.getElementById('cfgGridSp').value = latestConfig.controller?.gridSetpointKw ?? 0;
+    document.getElementById('cfgManualLimitKw').value = (typeof latestManualLimitKw === 'number') ? latestManualLimitKw : '';
+    document.getElementById('cfgGenLimitKw').value = latestConfig.controller?.genSetpointKw ?? 5;
+    document.getElementById('cfgGenStartPct').value = latestConfig.controller?.genSoftStartPct ?? 2.0;
+    document.getElementById('cfgGenRampPct').value = latestConfig.controller?.genSoftRampPct ?? 1.5;
+  }
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+async function saveSettings() {
+  try {
+    const apiInp = document.getElementById('cfgApiBase');
+    if (apiInp) {
+      const v = apiInp.value.trim().replace(/\/+$/, '');
+      if (v) localStorage.setItem('scadaApiBase', v);
+      else localStorage.removeItem('scadaApiBase');
+    }
+    const mPv = document.getElementById('cfgMonthPv').value;
+    const yPv = document.getElementById('cfgYearPv').value;
+    const manRaw = document.getElementById('cfgManualLimitKw').value;
+    const manVal = manRaw === '' ? null : Math.max(0, Number(manRaw));
+    const zeOn = !!document.getElementById('cfgZeroExportEnable').checked;
+    const res = await apiFetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        company: document.getElementById('cfgCompany').value.trim(),
+        phone: document.getElementById('cfgPhone').value.trim(),
+        port: document.getElementById('cfgPort').value.trim(),
+        baudRate: Number(document.getElementById('cfgBaud').value),
+        foxSlaveId: Number(document.getElementById('cfgFoxId').value),
+        ratedKw: Number(document.getElementById('cfgRatedKw').value),
+        meterSlaveId: Number(document.getElementById('cfgMeterId').value),
+        ctValue: Number(document.getElementById('cfgCt').value),
+        ptValue: Number(document.getElementById('cfgPt').value),
+        priorMonthPvKwh: mPv !== '' ? Number(mPv) : undefined,
+        priorYearPvKwh: yPv !== '' ? Number(yPv) : undefined,
+        gridSetpointKw: Math.max(0, Number(document.getElementById('cfgGridSp').value)),
+        genSetpointKw: Math.max(0, Number(document.getElementById('cfgGenLimitKw').value)),
+        genSoftStartPct: Number(document.getElementById('cfgGenStartPct').value),
+        genSoftRampPct: Number(document.getElementById('cfgGenRampPct').value)
+      })
+    });
+    if (!res.ok) {
+      alert('Failed to save settings.');
+      return;
+    }
+    await apiFetch('/api/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zeroExportWrite: zeOn, limitKw: manVal })
+    });
+    closeSettings();
+    fetchSolar();
+  } catch (err) {
+    alert('Save error: ' + err.message);
+  }
+}
+
+const isDesktopLocal = !window.Capacitor && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '4100';
+if (isDesktopLocal) {
+  setInterval(() => { apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {}); }, 2000);
+  apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
+}
+
+loadPorts();
+fetchSolar();
+setInterval(fetchSolar, 1400);
