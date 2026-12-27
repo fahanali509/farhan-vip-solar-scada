@@ -999,6 +999,15 @@ app.post('/api/admin/toggle-device', (req, res) => {
   res.json({ ok: true, blocked: blockedClients.has(cid) });
 });
 
+app.post('/api/admin/delete-device', (req, res) => {
+  const cid = String(req.body?.clientId || '').trim();
+  if (!cid) return res.status(400).json({ error: 'clientId required' });
+  activeClients.delete(cid);
+  blockedClients.add(cid);
+  logAdminEvent('DEVICE_DELETED', `Deleted & revoked ${cid}`, 'ADMIN');
+  res.json({ ok: true });
+});
+
 app.get('/api/solar', (req, res) => {
   const cid = String(req.query.clientId || req.headers['x-client-id'] || '').trim();
   if (cid && blockedClients.has(cid)) {
