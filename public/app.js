@@ -577,6 +577,9 @@ function initMobileSwipeTabs() {
 }
 
 initMobileSwipeTabs();
+if (!window.Capacitor && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 loadPorts();
 fetchSolar();
 setInterval(fetchSolar, 1400);

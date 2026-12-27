@@ -1,15 +1,25 @@
 {
-  "name": "Farhan VIP Solar SCADA",
-  "short_name": "Farhan SCADA",
+  "name": "Farhan Electronics — VIP Solar SCADA",
+  "short_name": "FE Solar",
+  "description": "Farhan Electronics Live Solar, WAPDA, Generator & Fox 125kW SCADA",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f0f9ff",
+  "orientation": "portrait",
   "theme_color": "#0284c7",
+  "background_color": "#e2e8f0",
   "icons": [
     {
-      "src": "/img/fox-125kw.jpg",
+      "src": "/img/fe-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/fe-logo.jpg",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/jpeg",
+      "purpose": "any"
     }
   ]
 }
