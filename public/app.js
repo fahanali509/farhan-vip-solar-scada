@@ -436,7 +436,24 @@ function closeTxModal() { document.getElementById('txModal').classList.add('hidd
 let latestZeroExportEnabled = false;
 let latestManualLimitKw = null;
 
-function openSettings() {
+async function openSettings() {
+  const pin = window.prompt('🔒 Enter Settings PIN:');
+  if (pin === null) return;
+  let ok = false;
+  try {
+    const res = await apiFetch('/api/auth/verify-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin.trim() })
+    });
+    ok = res.ok;
+  } catch {
+    ok = pin.trim() === String(latestConfig?.appAuth?.settingsPin || '7877');
+  }
+  if (!ok) {
+    alert('❌ Wrong Settings PIN!');
+    return;
+  }
   const apiInp = document.getElementById('cfgApiBase');
   if (apiInp) apiInp.value = localStorage.getItem('scadaApiBase') || '';
   if (latestConfig) {
@@ -541,14 +558,27 @@ async function submitAppLogin() {
   }
 }
 
-(function checkAuthGate() {
+(async function checkAuthGate() {
   if (isDesktopLocal) return;
   const u = localStorage.getItem('scadaAuthUser');
   const p = localStorage.getItem('scadaAuthPass');
+  const gate = document.getElementById('appLoginGate');
   if (!u || !p) {
-    const gate = document.getElementById('appLoginGate');
     if (gate) gate.classList.remove('hidden');
+    return;
   }
+  try {
+    const res = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p })
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('scadaAuthUser');
+      localStorage.removeItem('scadaAuthPass');
+      if (gate) gate.classList.remove('hidden');
+    }
+  } catch {}
 })();
 
 function initMobileSwipeTabs() {

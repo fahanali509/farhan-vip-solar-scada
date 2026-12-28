@@ -102,6 +102,16 @@
         </div>
         <button class="btn green" style="margin-top:12px;width:100%;" onclick="saveAdminSettings()">✓ Apply &amp; Sync to PC Inverter</button>
         <div id="admMsg" style="font-size:12px;color:#15803d;font-weight:700;margin-top:8px;"></div>
+
+        <hr style="margin:14px 0;border:none;border-top:1.5px solid #e2e8f0;" />
+        <h3>🔐 App Login ID, Password &amp; Settings PIN</h3>
+        <div class="form-grid">
+          <div><label>App Login User ID</label><input id="admAuthUser" type="text" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+          <div><label>App Login Password</label><input id="admAuthPass" type="text" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+          <div style="grid-column:1/-1;"><label>Settings Lock PIN (App &amp; Web)</label><input id="admSettingsPin" type="text" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        </div>
+        <button class="btn" style="margin-top:10px;width:100%;" onclick="saveAdminCredentials()">🔒 Save ID, Password &amp; Settings PIN</button>
+        <div id="admCredMsg" style="font-size:12px;color:#15803d;font-weight:700;margin-top:8px;"></div>
       </div>
     </div>
 
@@ -142,6 +152,9 @@
           document.getElementById('admGridSp').value = j.config?.controller?.gridSetpointKw ?? 0;
           document.getElementById('admManLim').value = j.manualLimitKw ?? '';
           document.getElementById('admGenLim').value = j.config?.controller?.genSetpointKw ?? 50;
+          document.getElementById('admAuthUser').value = j.config?.appAuth?.username || 'farhan';
+          document.getElementById('admAuthPass').value = j.config?.appAuth?.password || '7877';
+          document.getElementById('admSettingsPin').value = j.config?.appAuth?.settingsPin || '7877';
           loaded = true;
         }
 
@@ -189,6 +202,27 @@
         body: JSON.stringify({ clientId: cid })
       });
       loadAdmin();
+    }
+
+    async function saveAdminCredentials() {
+      const username = (document.getElementById('admAuthUser').value || '').trim();
+      const password = (document.getElementById('admAuthPass').value || '').trim();
+      const settingsPin = (document.getElementById('admSettingsPin').value || '').trim();
+      if (!username || !password || !settingsPin) {
+        alert('Please fill User ID, Password, and Settings PIN.');
+        return;
+      }
+      const res = await fetch('/api/admin/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, settingsPin })
+      });
+      if (res.ok) {
+        document.getElementById('admCredMsg').textContent = `Saved! Login: ${username} / ${password} | Settings PIN: ${settingsPin}`;
+        loadAdmin();
+      } else {
+        alert('Failed to save credentials.');
+      }
     }
 
     loadAdmin();
