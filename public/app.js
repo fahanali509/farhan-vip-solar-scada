@@ -326,19 +326,23 @@ async function fetchSolar() {
     const tlb = document.getElementById('totalLoadAmpBadge');
     if (tlb) tlb.textContent = `Total: ${loadKw.toFixed(1)} kW (${loadAmps} A)`;
     const foxKw = Number(data.foxPowerKw || 0);
-    const signGrid = Number(data.meterPowerKw || 0) < 0 ? -1 : 1;
-    const calcTotA = (v, gridA) => Math.max(0, (foxKw * 1000) / (3 * Math.max(180, v || 230)) + signGrid * (gridA || 0));
+    const isImporting = loadKw >= foxKw;
+    const calcInvA = (v) => (foxKw * 1000) / (3 * Math.max(180, v || 230));
+    const calcTotA = (v, gridA) => Math.max(0, calcInvA(v) + (isImporting ? 1 : -1) * (gridA || 0));
     document.getElementById('pfTotalBadge').textContent = `PF: ${pfVal.toFixed(2)}`;
     document.getElementById('ph1Volt').textContent = `${ph.v1.toFixed(1)} V`;
     document.getElementById('ph1Amp').textContent = `Grid: ${ph.a1.toFixed(1)} A`;
+    const i1 = document.getElementById('ph1InvAmp'); if (i1) i1.textContent = `Inverter: ${calcInvA(ph.v1).toFixed(1)} A`;
     const t1 = document.getElementById('ph1TotAmp'); if (t1) t1.textContent = `Total: ${calcTotA(ph.v1, ph.a1).toFixed(1)} A`;
     document.getElementById('ph1Meta').textContent = `${fStr} • PF ${(ph.pf1 ?? 1).toFixed(2)}`;
     document.getElementById('ph2Volt').textContent = `${ph.v2.toFixed(1)} V`;
     document.getElementById('ph2Amp').textContent = `Grid: ${ph.a2.toFixed(1)} A`;
+    const i2 = document.getElementById('ph2InvAmp'); if (i2) i2.textContent = `Inverter: ${calcInvA(ph.v2).toFixed(1)} A`;
     const t2 = document.getElementById('ph2TotAmp'); if (t2) t2.textContent = `Total: ${calcTotA(ph.v2, ph.a2).toFixed(1)} A`;
     document.getElementById('ph2Meta').textContent = `${fStr} • PF ${(ph.pf2 ?? 1).toFixed(2)}`;
     document.getElementById('ph3Volt').textContent = `${ph.v3.toFixed(1)} V`;
     document.getElementById('ph3Amp').textContent = `Grid: ${ph.a3.toFixed(1)} A`;
+    const i3 = document.getElementById('ph3InvAmp'); if (i3) i3.textContent = `Inverter: ${calcInvA(ph.v3).toFixed(1)} A`;
     const t3 = document.getElementById('ph3TotAmp'); if (t3) t3.textContent = `Total: ${calcTotA(ph.v3, ph.a3).toFixed(1)} A`;
     document.getElementById('ph3Meta').textContent = `${fStr} • PF ${(ph.pf3 ?? 1).toFixed(2)}`;
 
