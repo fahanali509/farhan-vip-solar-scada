@@ -524,6 +524,7 @@ async function pollLiveHardware() {
       return;
     }
   }
+  pollStartedAt = Date.now();
   pollingInFlight = true;
   lastPollStartedAt = Date.now();
   pollCycle += 1;
@@ -741,16 +742,21 @@ setInterval(() => {
     return;
   }
   if (comConnected) {
-    if (!reconnectingCom && !pollingInFlight && (Date.now() - lastRxSuccessAt > 35000)) {
+    if (pollingInFlight && typeof pollStartedAt === 'number' && (Date.now() - pollStartedAt > 12000)) {
+      pollingInFlight = false;
+      pushLog('WATCHDOG: Poll hung >12s — cleared lock');
+    }
+    if (!reconnectingCom && (Date.now() - lastRxSuccessAt > 35000)) {
       reconnectingCom = true;
       pollingInFlight = false;
       saveHistory();
       pushLog('WATCHDOG: No RX for 35s — saved state & auto-resetting COM port...');
-      closeComPort().then(async () => {
+      closeComPort(false).then(async () => {
         try {
           const portPath = config.serial.port || 'COM13';
           const baudRate = Number(config.serial.baudRate || 9600);
           serialPort = new SerialPort({ path: portPath, baudRate, dataBits: 8, stopBits: 1, parity: 'none', autoOpen: false });
+          serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
           await new Promise((resolve, reject) => serialPort.open(err => (err ? reject(err) : resolve())));
           comConnected = true;
           liveData.comConnected = true;
@@ -766,10 +772,34 @@ setInterval(() => {
       return;
     }
     pollLiveHardware();
+  } else if (!IS_CLOUD && !reconnectingCom && !manualDisconnect && (Date.now() - lastRxSuccessAt > 15000)) {
+    reconnectingCom = true;
+    lastRxSuccessAt = Date.now();
+    (async () => {
+      try {
+        const portPath = config.serial.port || 'COM13';
+        const baudRate = Number(config.serial.baudRate || 9600);
+        serialPort = new SerialPort({ path: portPath, baudRate, dataBits: 8, stopBits: 1, parity: 'none', autoOpen: false });
+        serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
+        await new Promise((resolve, reject) => serialPort.open(err => (err ? reject(err) : resolve())));
+        comConnected = true;
+        liveData.comConnected = true;
+        liveData.modbusStatus = `AUTO-CONNECTED (${portPath})`;
+        pushLog(`WATCHDOG: Auto-connected ${portPath}`);
+      } catch (e) {
+        pushLog(`AUTO-CONNECT RETRY: ${e.message}`);
+      } finally {
+        reconnectingCom = false;
+      }
+    })();
   }
 }, 1800);
 
-async function closeComPort() {
+let manualDisconnect = false;
+let pollStartedAt = 0;
+
+async function closeComPort(isManual = true) {
+  if (isManual) manualDisconnect = true;
   comConnected = false;
   liveData.comConnected = false;
   liveData.modbusStatus = 'DISCONNECTED (PORT FREE)';
@@ -796,6 +826,7 @@ app.get('/api/ports', async (_req, res) => {
 });
 
 app.post('/api/com/connect', async (req, res) => {
+  manualDisconnect = false;
   const portPath = req.body?.port || config.serial.port || 'COM13';
   const baudRate = Number(req.body?.baudRate || config.serial.baudRate || 9600);
   await closeComPort();
@@ -951,6 +982,28 @@ app.post('/api/auth/login', (req, res) => {
     return res.json({ ok: true });
   }
   return res.status(401).json({ ok: false, error: 'Invalid User ID or Password' });
+});
+
+app.post('/api/auth/verify-pin', (req, res) => {
+  const pin = String(req.body?.pin || '').trim();
+  const validPin = String(config.appAuth?.settingsPin || '7877').trim();
+  if (pin === validPin) return res.json({ ok: true });
+  return res.status(403).json({ ok: false, error: 'Invalid Settings PIN' });
+});
+
+app.post('/api/admin/credentials', (req, res) => {
+  const b = req.body || {};
+  const username = String(b.username || config.appAuth?.username || 'farhan').trim();
+  const password = String(b.password || config.appAuth?.password || '7877').trim();
+  const settingsPin = String(b.settingsPin || config.appAuth?.settingsPin || '7877').trim();
+  if (!username || !password || !settingsPin) {
+    return res.status(400).json({ error: 'User ID, Password, and Settings PIN are required' });
+  }
+  config.appAuth = { username, password, settingsPin };
+  try { fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2)); } catch {}
+  if (IS_CLOUD) queueCloudCommand('/api/admin/credentials', { username, password, settingsPin });
+  logAdminEvent('CREDENTIALS_UPDATED', `Updated App ID "${username}" & Settings PIN`, 'ADMIN');
+  res.json({ ok: true, appAuth: config.appAuth });
 });
 
 app.get('/api/admin/status', (_req, res) => {
@@ -1147,6 +1200,7 @@ if (!IS_CLOUD) {
       const r = await fetch(`${url}/api/cloud/push`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(4000),
         body: JSON.stringify({ data: liveData, config, hourly24: history.hourly24, txLog, zeroExportWriteEnabled, pollTarget, manualLimitKw })
       });
       const out = await r.json().catch(() => null);
@@ -1182,6 +1236,8 @@ app.post('/api/shutdown', (_req, res) => {
 process.on('SIGINT', () => shutdownServer('SIGINT'));
 process.on('SIGTERM', () => shutdownServer('SIGTERM'));
 process.on('SIGHUP', () => shutdownServer('SIGHUP'));
+process.on('uncaughtException', (err) => console.error('UNCAUGHT_EXCEPTION:', err?.message || err));
+process.on('unhandledRejection', (err) => console.error('UNHANDLED_REJECTION:', err?.message || err));
 
 const PORT = process.env.PORT || 4100;
 const server = app.listen(PORT, () => console.log(`Farhan VIP Solar SCADA running at http://localhost:${PORT}`));
