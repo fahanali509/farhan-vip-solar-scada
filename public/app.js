@@ -167,13 +167,28 @@ async function reset24hReport() {
 }
 
 function export24hCsv() {
-  const rows = ['Hour,PV_kWh,Grid_Import_kWh,Grid_Export_kWh,Factory_Load_kWh,Avg_Grid_kW'];
+  const rows = ['Hour,Solar_PV_kWh,Grid_Import_kWh,Grid_Export_kWh,Total_Factory_Load_kWh,Avg_Grid_kW'];
   latestHourly.forEach(h => rows.push(`${h.label},${h.pvKwh},${h.importKwh},${h.exportKwh},${h.loadKwh},${h.avgGridKw}`));
   const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `farhan-24h-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `farhan-24h-report-${selectedReportDate || new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
+}
+
+function export24hPdf() {
+  const dt = selectedReportDate || new Date().toISOString().slice(0, 10);
+  const totPv = latestHourly.reduce((s, h) => s + Number(h.pvKwh || 0), 0).toFixed(1);
+  const totImp = latestHourly.reduce((s, h) => s + Number(h.importKwh || 0), 0).toFixed(1);
+  const totExp = latestHourly.reduce((s, h) => s + Number(h.exportKwh || 0), 0).toFixed(1);
+  const totLoad = latestHourly.reduce((s, h) => s + Number(h.loadKwh || 0), 0).toFixed(1);
+  const rowsHtml = latestHourly.map(h =>
+    `<tr><td>${h.label}</td><td>${h.pvKwh}</td><td>${h.importKwh}</td><td>${h.exportKwh}</td><td><strong>${h.loadKwh}</strong></td></tr>`
+  ).join('');
+  const win = window.open('', '_blank', 'width=820,height=900');
+  if (!win) return alert('Popup blocked — please allow popups to save PDF.');
+  win.document.write(`<!DOCTYPE html><html><head><title>Farhan Electronics 24h Report (${dt})</title><style>body{font-family:Segoe UI,sans-serif;padding:20px;color:#0f172a;}h2{margin:0 0 4px;}p{margin:0 0 14px;color:#475569;font-size:13px;}table{width:100%;border-collapse:collapse;font-size:12px;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;}th:first-child,td:first-child{text-align:left;}th{background:#f1f5f9;}tfoot td{background:#e0f2fe;font-weight:800;}</style></head><body><h2>FARHAN ELECTRONICS — 24-Hour Solar, Grid &amp; Total Load Report</h2><p>Date: ${dt} • Phone: 0321-7600273</p><table><thead><tr><th>Hour</th><th>Solar PV (kWh)</th><th>Grid Import (kWh)</th><th>Grid Export (kWh)</th><th>Total Load (kWh)</th></tr></thead><tbody>${rowsHtml}</tbody><tfoot><tr><td>TOTAL</td><td>${totPv}</td><td>${totImp}</td><td>${totExp}</td><td>${totLoad}</td></tr></tfoot></table><script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
 }
 
 async function saveInlineBase(which) {
@@ -304,15 +319,27 @@ async function fetchSolar() {
     renderStringsTable(data.pvStrings);
     const fStr = `${(data.gridFreqHz || 50.0).toFixed(2)} Hz`;
     const ph = data.acPhases || { v1: 0, v2: 0, v3: 0, a1: 0, a2: 0, a3: 0, pf1: 1, pf2: 1, pf3: 1 };
-    document.getElementById('pfTotalBadge').textContent = `PF: ${(data.powerFactor ?? 1.0).toFixed(2)}`;
+    const avgV = ((ph.v1 || 0) + (ph.v2 || 0) + (ph.v3 || 0)) / 3 || 230;
+    const pfVal = Number(data.powerFactor ?? 1.0);
+    const loadKw = Number(data.loadPowerKw || 0);
+    const loadAmps = avgV > 10 ? Math.round((loadKw * 1000) / (1.732 * avgV * Math.max(0.5, pfVal))) : 0;
+    const tlb = document.getElementById('totalLoadAmpBadge');
+    if (tlb) tlb.textContent = `Total: ${loadKw.toFixed(1)} kW (${loadAmps} A)`;
+    const foxKw = Number(data.foxPowerKw || 0);
+    const signGrid = Number(data.meterPowerKw || 0) < 0 ? -1 : 1;
+    const calcTotA = (v, gridA) => Math.max(0, (foxKw * 1000) / (3 * Math.max(180, v || 230)) + signGrid * (gridA || 0));
+    document.getElementById('pfTotalBadge').textContent = `PF: ${pfVal.toFixed(2)}`;
     document.getElementById('ph1Volt').textContent = `${ph.v1.toFixed(1)} V`;
-    document.getElementById('ph1Amp').textContent = `${ph.a1.toFixed(1)} A`;
+    document.getElementById('ph1Amp').textContent = `Grid: ${ph.a1.toFixed(1)} A`;
+    const t1 = document.getElementById('ph1TotAmp'); if (t1) t1.textContent = `Total: ${calcTotA(ph.v1, ph.a1).toFixed(1)} A`;
     document.getElementById('ph1Meta').textContent = `${fStr} • PF ${(ph.pf1 ?? 1).toFixed(2)}`;
     document.getElementById('ph2Volt').textContent = `${ph.v2.toFixed(1)} V`;
-    document.getElementById('ph2Amp').textContent = `${ph.a2.toFixed(1)} A`;
+    document.getElementById('ph2Amp').textContent = `Grid: ${ph.a2.toFixed(1)} A`;
+    const t2 = document.getElementById('ph2TotAmp'); if (t2) t2.textContent = `Total: ${calcTotA(ph.v2, ph.a2).toFixed(1)} A`;
     document.getElementById('ph2Meta').textContent = `${fStr} • PF ${(ph.pf2 ?? 1).toFixed(2)}`;
     document.getElementById('ph3Volt').textContent = `${ph.v3.toFixed(1)} V`;
-    document.getElementById('ph3Amp').textContent = `${ph.a3.toFixed(1)} A`;
+    document.getElementById('ph3Amp').textContent = `Grid: ${ph.a3.toFixed(1)} A`;
+    const t3 = document.getElementById('ph3TotAmp'); if (t3) t3.textContent = `Total: ${calcTotA(ph.v3, ph.a3).toFixed(1)} A`;
     document.getElementById('ph3Meta').textContent = `${fStr} • PF ${(ph.pf3 ?? 1).toFixed(2)}`;
 
     document.getElementById('txLogBox').textContent = (txLog && txLog.length) ? txLog.join('\n') : 'Port free. Click Connect to start reading.';
@@ -322,7 +349,10 @@ async function fetchSolar() {
     document.getElementById('stripFault').textContent = data.foxFaultCode === 0 ? 'NORMAL (0)' : `FAULT ${data.foxFaultCode}`;
     document.getElementById('stripCt').textContent = `${data.ctValue} / ${data.ptValue}`;
     document.getElementById('stripPi').textContent = data.piIntegral;
-    document.getElementById('diagTime').textContent = new Date(data.lastUpdated).toLocaleTimeString();
+    const updTime = data.lastUpdated ? new Date(data.lastUpdated).toLocaleTimeString() : '--';
+    document.getElementById('diagTime').textContent = updTime;
+    const pvt = document.getElementById('pvUpdateTime');
+    if (pvt) pvt.textContent = updTime;
 
     const wlt = document.getElementById('writeLimitToggle');
     if (wlt) wlt.checked = !!zeroExportWriteEnabled;

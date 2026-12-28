@@ -68,7 +68,10 @@
         <section class="card scada-card">
           <div class="scada-head">
             <span>⚡ Live 3D Solar, Factory, WAPDA &amp; Generator Flow</span>
-            <span class="pill blue" id="dailyProdBadge">Daily PV: 0.0 kWh</span>
+            <span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;">
+              <span class="pill blue" id="dailyProdBadge">Daily PV: 0.0 kWh</span>
+              <small style="font-size:9.5px;color:#475569;font-weight:700;">Updated: <strong id="pvUpdateTime">--</strong></small>
+            </span>
           </div>
 
           <div class="cross-grid">
@@ -125,7 +128,8 @@
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <input type="date" id="reportDateInput" onchange="loadReportByDate()" style="padding:4px 8px;border-radius:8px;border:1.5px solid #cbd5e1;font-weight:700;font-size:12px;" />
               <button class="btn-ai ghost" onclick="reset24hReport()">🔄 Reset Today</button>
-              <button class="btn-ai secondary" onclick="export24hCsv()">⬇ Export CSV</button>
+              <button class="btn-ai secondary" onclick="export24hCsv()">⬇ Export Excel</button>
+              <button class="btn-ai" onclick="export24hPdf()">📄 Export PDF</button>
             </div>
           </div>
           <div id="chart24h" class="chart-24h"></div>
@@ -182,26 +186,32 @@
         <div class="volt-current-page">
           <section class="card ac-phase-card">
           <div class="scada-head" style="margin-bottom:8px;">
-            <span>⚡ 3-Phase AC Voltage, Current, Hz &amp; Power Factor</span>
-            <span class="pill blue" id="pfTotalBadge">PF: 1.00</span>
+            <span>⚡ 3-Phase AC Voltage, Current &amp; Total Load</span>
+            <span style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+              <span class="pill green" id="totalLoadAmpBadge" style="background:#dcfce7;color:#15803d;border:1.5px solid #86efac;">Total: 0.0 kW (0 A)</span>
+              <span class="pill blue" id="pfTotalBadge">PF: 1.00</span>
+            </span>
           </div>
           <div class="phase-strip three">
             <div class="phase-chip p1">
               <span class="ph-lbl">PHASE L1</span>
               <strong class="ph-volt" id="ph1Volt">0.0 V</strong>
-              <span class="ph-amp" id="ph1Amp">0.0 A</span>
+              <span class="ph-amp" id="ph1Amp">Grid: 0.0 A</span>
+              <span class="ph-tot" id="ph1TotAmp" style="font-family:Consolas,monospace;font-size:16px;font-weight:900;color:#15803d;">Total: 0.0 A</span>
               <span class="ph-meta" id="ph1Meta">50.00 Hz • PF 1.00</span>
             </div>
             <div class="phase-chip p2">
               <span class="ph-lbl">PHASE L2</span>
               <strong class="ph-volt" id="ph2Volt">0.0 V</strong>
-              <span class="ph-amp" id="ph2Amp">0.0 A</span>
+              <span class="ph-amp" id="ph2Amp">Grid: 0.0 A</span>
+              <span class="ph-tot" id="ph2TotAmp" style="font-family:Consolas,monospace;font-size:16px;font-weight:900;color:#15803d;">Total: 0.0 A</span>
               <span class="ph-meta" id="ph2Meta">50.00 Hz • PF 1.00</span>
             </div>
             <div class="phase-chip p3">
               <span class="ph-lbl">PHASE L3</span>
               <strong class="ph-volt" id="ph3Volt">0.0 V</strong>
-              <span class="ph-amp" id="ph3Amp">0.0 A</span>
+              <span class="ph-amp" id="ph3Amp">Grid: 0.0 A</span>
+              <span class="ph-tot" id="ph3TotAmp" style="font-family:Consolas,monospace;font-size:16px;font-weight:900;color:#15803d;">Total: 0.0 A</span>
               <span class="ph-meta" id="ph3Meta">50.00 Hz • PF 1.00</span>
             </div>
           </div>
