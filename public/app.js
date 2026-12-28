@@ -294,7 +294,10 @@ async function fetchSolar() {
     if (rxp) rxp.textContent = `TX: ${data.txCount} | RX: ${data.rxCount}`;
     document.getElementById('dailyProdBadge').textContent = `Daily PV: ${data.dailyFoxKwh.toFixed(1)} kWh`;
 
-    const eff = Math.min(100, Math.max(0, Math.round(data.inverterOutputPct)));
+    const rawEff = Number(data.inverterOutputPct || 0) > 0
+      ? Number(data.inverterOutputPct)
+      : (data.foxPowerKw > 0 ? (data.foxPowerKw / (data.ratedKw || 125)) * 100 : 0);
+    const eff = data.foxPowerKw > 0 ? Math.max(1, Math.min(100, Math.round(rawEff))) : 0;
     drawEffRing(eff);
     document.getElementById('effVal').textContent = `${eff}%`;
     const effKw = document.getElementById('effKwVal');
@@ -566,6 +569,22 @@ const isDesktopLocal = !window.Capacitor && (window.location.hostname === 'local
 if (isDesktopLocal) {
   setInterval(() => { apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {}); }, 2000);
   apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
+  // Auto-connect COM port once when Desktop web page opens (never on Mobile APK or Render)
+  setTimeout(async () => {
+    try {
+      const r = await apiFetch('/api/solar', { cache: 'no-store' });
+      const j = await r.json();
+      if (j?.data && !j.data.comConnected) {
+        const port = latestConfig?.serial?.port || 'COM13';
+        const baudRate = Number(latestConfig?.serial?.baudRate || 9600);
+        await apiFetch('/api/com/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ port, baudRate })
+        });
+      }
+    } catch {}
+  }, 600);
 }
 
 async function submitAppLogin() {
