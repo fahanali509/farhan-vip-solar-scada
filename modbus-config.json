@@ -1,11 +1,12 @@
 {
   "mode": "adl3000",
+  "cloudRelayUrl": "",
   "branding": {
     "company": "FARHAN ELECTRONICS",
     "phone": "0321-7600273"
   },
   "serial": {
-    "port": "COM13",
+    "port": "",
     "baudRate": 9600,
     "dataBits": 8,
     "stopBits": 1,
@@ -42,5 +43,10 @@
     "genSoftStartPct": 2,
     "genSoftRampPct": 1.5,
     "failsafePct": 35
+  },
+  "appAuth": {
+    "username": "farhan",
+    "password": "7877",
+    "settingsPin": "7877"
   }
 }

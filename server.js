@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const db = require('./db');
 let SerialPort = null;
 try { ({ SerialPort } = require('serialport')); } catch {}
 
@@ -13,13 +14,15 @@ app.use(express.static(path.join(__dirname, 'public')));
 const CONFIG_PATH = path.join(__dirname, 'modbus-config.json');
 const HISTORY_PATH = path.join(__dirname, 'energy-history.json');
 let config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+db.ensureDefaultPlant(config);
+let realtimeMode = false;
 
-// Ensure clean defaults (CT 60, PT 1, COM13, 9600)
+// Ensure clean defaults (CT 60, PT 1, 9600)
 config.adl3000Meter = config.adl3000Meter || {};
 config.adl3000Meter.slaveId = config.adl3000Meter.slaveId ?? 11;
 config.adl3000Meter.ctValue = config.adl3000Meter.ctValue ?? 60;
 config.adl3000Meter.ptValue = config.adl3000Meter.ptValue ?? 1;
-config.serial = config.serial || { port: 'COM13', baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' };
+config.serial = config.serial || { port: '', baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none' };
 
 function localDateKey(d = new Date()) {
   const y = d.getFullYear();
@@ -436,6 +439,7 @@ function updateEnergyBuckets(foxDaily, foxTotal, expTotal, impTotal, gridKw) {
     date: today, pvKwh: dPv, importKwh: dImp, exportKwh: dExp, loadKwh: dLoad,
     hourly24: history.hourly24
   };
+  try { db.upsertDailyEnergy('PLANT_1_ESP32_S3', today, dPv, dImp, dExp, dLoad); } catch {}
   history.lastLiveTotals = {
     dailyFoxKwh: liveData.dailyFoxKwh,
     todayImportKwh: liveData.todayImportKwh,
@@ -696,6 +700,10 @@ async function pollLiveHardware() {
         }
       } catch {
         foxMissCount += 1;
+        if (pollTarget === 'fox') {
+          liveData.rxOk = false;
+          liveData.rxInfo = 'FOX NO REPLY';
+        }
         if (foxMissCount >= 8) {
           liveData.foxPowerKw = 0;
           liveData.inverterOutputPct = 0;
@@ -714,7 +722,7 @@ async function pollLiveHardware() {
     meterFailsafe = false;
     liveData.rxOk = false;
     liveData.rxInfo = `NO REPLY (${err.message})`;
-    liveData.inverterOutputPct = 0;
+    if (liveData.foxPowerKw === 0) liveData.inverterOutputPct = 0;
     liveData.lastUpdated = new Date().toISOString();
   } finally {
     pollingInFlight = false;
@@ -741,10 +749,18 @@ setInterval(() => {
     liveData.lastUpdated = new Date().toISOString();
     return;
   }
-  if (comConnected) {
+  if (comConnected && lastEsp32PushAt === 0) {
     if (pollingInFlight && typeof pollStartedAt === 'number' && (Date.now() - pollStartedAt > 12000)) {
       pollingInFlight = false;
       pushLog('WATCHDOG: Poll hung >12s — cleared lock');
+    }
+    if (!IS_CLOUD && !reconnectingCom && (Date.now() - lastRxSuccessAt > 70000) && Number(process.env.SCADA_RESTART_COUNT || 0) < 2) {
+      reconnectingCom = true;
+      const attempt = Number(process.env.SCADA_RESTART_COUNT || 0) + 1;
+      pushLog(`WATCHDOG: No RX for 70s — auto-restarting SCADA (attempt ${attempt}/2)...`);
+      saveHistory();
+      closeComPort(false).finally(() => process.exit(42));
+      return;
     }
     if (!reconnectingCom && (Date.now() - lastRxSuccessAt > 35000)) {
       reconnectingCom = true;
@@ -753,7 +769,8 @@ setInterval(() => {
       pushLog('WATCHDOG: No RX for 35s — saved state & auto-resetting COM port...');
       closeComPort(false).then(async () => {
         try {
-          const portPath = config.serial.port || 'COM13';
+          const portPath = (config.serial.port || '').trim();
+          if (!portPath) { reconnectingCom = false; return; }
           const baudRate = Number(config.serial.baudRate || 9600);
           serialPort = new SerialPort({ path: portPath, baudRate, dataBits: 8, stopBits: 1, parity: 'none', autoOpen: false });
           serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
@@ -777,7 +794,8 @@ setInterval(() => {
     lastRxSuccessAt = Date.now();
     (async () => {
       try {
-        const portPath = config.serial.port || 'COM13';
+        const portPath = config.serial.port;
+        if (!portPath) { reconnectingCom = false; return; }
         const baudRate = Number(config.serial.baudRate || 9600);
         serialPort = new SerialPort({ path: portPath, baudRate, dataBits: 8, stopBits: 1, parity: 'none', autoOpen: false });
         serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
@@ -808,7 +826,10 @@ async function closeComPort(isManual = true) {
   if (serialPort) {
     try {
       if (serialPort.isOpen) {
-        await new Promise(resolve => serialPort.close(() => resolve()));
+        await Promise.race([
+          new Promise(resolve => serialPort.close(() => resolve())),
+          sleep(1500)
+        ]);
       }
     } catch {}
     serialPort = null;
@@ -816,18 +837,58 @@ async function closeComPort(isManual = true) {
   pushLog('COM port closed and released.');
 }
 
+async function reconnectComPort(portPath, baudRate) {
+  if (IS_CLOUD || reconnectingCom) return;
+  reconnectingCom = true;
+  pollingInFlight = false;
+  manualDisconnect = false;
+  try {
+    await closeComPort(false);
+    serialPort = new SerialPort({
+      path: portPath,
+      baudRate,
+      dataBits: 8,
+      stopBits: 1,
+      parity: 'none',
+      autoOpen: false
+    });
+    serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
+    await Promise.race([
+      new Promise((resolve, reject) => serialPort.open(err => (err ? reject(err) : resolve()))),
+      sleep(3000).then(() => { throw new Error(`Timeout opening ${portPath}`); })
+    ]);
+    comConnected = true;
+    liveData.comConnected = true;
+    lastRxSuccessAt = Date.now();
+    liveData.modbusStatus = `CONNECTED (${portPath})`;
+    pushLog(`Switched & opened ${portPath} @ ${baudRate} 8N1`);
+    pollLiveHardware();
+  } catch (err) {
+    serialPort = null;
+    comConnected = false;
+    liveData.comConnected = false;
+    liveData.rxOk = false;
+    liveData.modbusStatus = `OPEN ERR: ${err.message}`;
+    pushLog(`Port switch failed (${portPath}): ${err.message}`);
+  } finally {
+    reconnectingCom = false;
+  }
+}
+
 app.get('/api/ports', async (_req, res) => {
   try {
     const list = await SerialPort.list();
-    res.json({ ports: list.map(p => ({ path: p.path, name: p.friendlyName || p.path })) });
+    const sorted = [...list].sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    res.json({ ports: sorted.map(p => ({ path: p.path, name: p.friendlyName || p.path })) });
   } catch (e) {
-    res.json({ ports: [{ path: config.serial.port || 'COM13', name: config.serial.port || 'COM13' }] });
+    res.json({ ports: [] });
   }
 });
 
 app.post('/api/com/connect', async (req, res) => {
   manualDisconnect = false;
-  const portPath = req.body?.port || config.serial.port || 'COM13';
+  const portPath = (req.body?.port || config.serial.port || '').trim();
+  if (!portPath) return res.status(400).json({ ok: false, error: 'No COM port selected' });
   const baudRate = Number(req.body?.baudRate || config.serial.baudRate || 9600);
   await closeComPort();
   try {
@@ -979,7 +1040,12 @@ app.post('/api/auth/login', (req, res) => {
   const validPass = String(config.appAuth?.password || '7877').trim();
   if (String(username || '').trim() === validUser && String(password || '').trim() === validPass) {
     logAdminEvent('APP_LOGIN', `User "${validUser}" logged in`, req.headers['x-client-id'] || 'Mobile');
-    return res.json({ ok: true });
+    return res.json({ ok: true, role: 'admin', plants: db.listPlants() });
+  }
+  const dbAuth = db.authenticateUser(username, password);
+  if (dbAuth) {
+    logAdminEvent('APP_LOGIN', `User "${dbAuth.username}" (${dbAuth.role}) logged in`, req.headers['x-client-id'] || 'Mobile');
+    return res.json({ ok: true, role: dbAuth.role, plants: dbAuth.plants });
   }
   return res.status(401).json({ ok: false, error: 'Invalid User ID or Password' });
 });
@@ -1072,7 +1138,7 @@ app.get('/api/solar', (req, res) => {
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
     activeClients.set(cid, { device: dev, ip, ua: ua.slice(0, 80), lastSeenMs: Date.now() });
   }
-  res.json({ data: liveData, config, txLog, hourly24: history.hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw });
+  res.json({ data: liveData, config, txLog, hourly24: history.hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode, plants: db.listPlants() });
 });
 
 app.post('/api/control', async (req, res) => {
@@ -1125,9 +1191,11 @@ app.post('/api/control', async (req, res) => {
 
 app.post('/api/config', (req, res) => {
   const { port, baudRate, foxSlaveId, meterSlaveId, ctValue, ptValue, ratedKw, company, phone, priorMonthPvKwh, priorYearPvKwh, gridSetpointKw, genSetpointKw, genSoftRampPct, genSoftStartPct } = req.body || {};
+  const prevPort = config.serial.port;
+  const prevBaud = Number(config.serial.baudRate || 9600);
   if (typeof company === 'string') { config.branding = config.branding || {}; config.branding.company = company; }
   if (typeof phone === 'string') { config.branding = config.branding || {}; config.branding.phone = phone; }
-  if (port) config.serial.port = port;
+  if (typeof port === 'string' && port.trim()) config.serial.port = port.trim();
   if (baudRate) config.serial.baudRate = Number(baudRate);
   if (foxSlaveId) config.foxInverter.slaveId = Number(foxSlaveId);
   if (ratedKw) { config.foxInverter.ratedKw = Number(ratedKw); liveData.ratedKw = Number(ratedKw); }
@@ -1138,13 +1206,13 @@ app.post('/api/config', (req, res) => {
   if (typeof genSetpointKw === 'number' && !Number.isNaN(genSetpointKw)) { config.controller.genSetpointKw = genSetpointKw; liveData.genSetpointKw = genSetpointKw; }
   if (typeof genSoftRampPct === 'number' && !Number.isNaN(genSoftRampPct)) { config.controller.genSoftRampPct = genSoftRampPct; }
   if (typeof genSoftStartPct === 'number' && !Number.isNaN(genSoftStartPct)) { config.controller.genSoftStartPct = genSoftStartPct; }
-  if (typeof priorMonthPvKwh === 'number' && priorMonthPvKwh >= 0 && liveData.totalFoxKwh > 0) {
+  if (typeof priorMonthPvKwh === 'number' && priorMonthPvKwh >= 0) {
     history.monthStart = history.monthStart || { foxTotal: liveData.totalFoxKwh, expTotal: liveData.totalExportKwh, impTotal: liveData.totalImportKwh };
     history.monthStart.foxTotal = Math.max(0, +(liveData.totalFoxKwh - priorMonthPvKwh).toFixed(1));
     liveData.monthFoxKwh = Math.max(liveData.dailyFoxKwh, priorMonthPvKwh);
     saveHistory();
   }
-  if (typeof priorYearPvKwh === 'number' && priorYearPvKwh >= 0 && liveData.totalFoxKwh > 0) {
+  if (typeof priorYearPvKwh === 'number' && priorYearPvKwh >= 0) {
     history.yearStart = history.yearStart || { foxTotal: liveData.totalFoxKwh, expTotal: liveData.totalExportKwh, impTotal: liveData.totalImportKwh };
     history.yearStart.foxTotal = Math.max(0, +(liveData.totalFoxKwh - priorYearPvKwh).toFixed(1));
     liveData.yearFoxKwh = Math.max(liveData.monthFoxKwh, priorYearPvKwh);
@@ -1153,14 +1221,196 @@ app.post('/api/config', (req, res) => {
   if (IS_CLOUD) {
     pendingCloudCommands.push({ path: '/api/config', body: req.body || {} });
   }
-  logAdminEvent('CONFIG_UPDATE', `Export=${config.controller.gridSetpointKw}kW Gen=${config.controller.genSetpointKw}kW`, req.headers['x-client-id'] || 'Client');
+  logAdminEvent('CONFIG_UPDATE', `Port=${config.serial.port} Export=${config.controller.gridSetpointKw}kW Gen=${config.controller.genSetpointKw}kW`, req.headers['x-client-id'] || 'Client');
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
   res.json({ ok: true, config, data: liveData });
+  const portChanged = config.serial.port !== prevPort;
+  const baudChanged = Number(config.serial.baudRate || 9600) !== prevBaud;
+  if (!IS_CLOUD && (portChanged || baudChanged) && (comConnected || !manualDisconnect)) {
+    setImmediate(() => reconnectComPort(config.serial.port, Number(config.serial.baudRate || 9600)));
+  }
 });
 
 // Cloud Relay endpoints (for Render online hosting + mobile APK access from anywhere)
 const IS_CLOUD = !!(process.env.CLOUD_RELAY || process.env.RENDER);
 let pendingCloudCommands = [];
+let lastEsp32PushAt = 0;
+let esp32NoRxSince = 0;
+
+function resetLiveInstantValues() {
+  liveData.foxPowerKw = 0;
+  liveData.meterPowerKw = 0;
+  liveData.loadPowerKw = 0;
+  liveData.inverterOutputPct = 0;
+  liveData.foxState = 'FOX1(NO REPLY)';
+  liveData.acPhases = { v1: 0, v2: 0, v3: 0, a1: 0, a2: 0, a3: 0, pf1: 1, pf2: 1, pf3: 1 };
+}
+
+app.post('/api/esp32/push', (req, res) => {
+  const b = req.body || {};
+  const now = Date.now();
+  lastEsp32PushAt = now;
+  lastRxSuccessAt = now;
+  comConnected = true;
+  liveData.comConnected = true;
+  liveData.mode = 'live';
+  liveData.rxOk = !!b.rxOk;
+  if (typeof b.txCount === 'number') liveData.txCount = b.txCount;
+  if (typeof b.rxCount === 'number') liveData.rxCount = b.rxCount;
+  if (typeof b.genBitRaw === 'number') liveData.genBitRaw = b.genBitRaw;
+  if (typeof b.genActive === 'boolean') liveData.genActive = b.genActive;
+
+  if (b.rxOk) {
+    esp32NoRxSince = 0;
+    const smoothVal = (prev, next) => {
+      if (realtimeMode || liveData.genActive || prev === 0 || Math.abs(next - prev) >= 3.0) return next;
+      if (Math.abs(next - prev) < 0.35) return prev;
+      return +(prev * 0.85 + next * 0.15).toFixed(2);
+    };
+    if (typeof b.meterPowerKw === 'number') liveData.meterPowerKw = smoothVal(liveData.meterPowerKw, +b.meterPowerKw.toFixed(2));
+    if (typeof b.foxPowerKw === 'number') liveData.foxPowerKw = smoothVal(liveData.foxPowerKw, +b.foxPowerKw.toFixed(2));
+    if (typeof b.foxFaultCode === 'number') liveData.foxFaultCode = b.foxFaultCode;
+    if (typeof b.inverterOutputPct === 'number') liveData.inverterOutputPct = +b.inverterOutputPct.toFixed(1);
+    if (typeof b.gridFreqHz === 'number') liveData.gridFreqHz = +b.gridFreqHz.toFixed(2);
+    if (typeof b.powerFactor === 'number') {
+      const pfNext = +b.powerFactor.toFixed(2);
+      liveData.powerFactor = liveData.genActive || !liveData.powerFactor ? pfNext : +((liveData.powerFactor * 0.75) + (pfNext * 0.25)).toFixed(2);
+    }
+    if (typeof b.piIntegral === 'number') liveData.piIntegral = b.piIntegral;
+    if (b.acPhases && typeof b.acPhases === 'object') liveData.acPhases = b.acPhases;
+    liveData.loadPowerKw = liveData.foxPowerKw === 0
+      ? +Math.abs(liveData.meterPowerKw).toFixed(2)
+      : Math.max(0, +(liveData.foxPowerKw - liveData.meterPowerKw).toFixed(2));
+    liveData.foxState = liveData.foxFaultCode > 0 ? 'FOX1(FAULT)' : (liveData.foxPowerKw > 0 ? 'FOX1(PRODUCTION)' : 'FOX1(STANDBY)');
+    liveData.modbusStatus = `ESP32-S3 OK (${b.deviceId || 'WIFI'})`;
+    liveData.rxInfo = `ESP32-S3 LIVE (${liveData.foxPowerKw} kW)`;
+    updateEnergyBuckets(
+      Number(b.dailyFoxKwh ?? liveData.dailyFoxKwh),
+      Number(b.totalFoxKwh ?? liveData.totalFoxKwh),
+      Number(b.totalExportKwh ?? liveData.totalExportKwh),
+      Number(b.totalImportKwh ?? liveData.totalImportKwh),
+      liveData.meterPowerKw
+    );
+  } else {
+    if (!esp32NoRxSince) esp32NoRxSince = now;
+    liveData.modbusStatus = 'ESP32-S3 NO RS485 RX';
+    liveData.rxInfo = 'ESP32-S3 NO REPLY';
+    if (now - esp32NoRxSince >= 20000) {
+      resetLiveInstantValues();
+    }
+  }
+  liveData.lastUpdated = new Date().toISOString();
+  const devId = String(b.deviceId || 'PLANT_1_ESP32_S3');
+  const ota = db.getOtaRelease();
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const shouldSendOta = ota && ota.file_path && fs.existsSync(ota.file_path) && !otaServedDevices.has(devId) && !otaServedDevices.has('PLANT_1_ESP32_S3');
+  res.json({
+    ok: true,
+    zeroExportWriteEnabled,
+    pollTarget,
+    manualLimitKw,
+    realtimeMode,
+    gridSetpointKw: config.controller?.gridSetpointKw ?? 0,
+    genSetpointKw: config.controller?.genSetpointKw ?? 50,
+    otaUrl: shouldSendOta ? `${baseUrl}/api/ota/firmware.bin` : '',
+    otaVersion: shouldSendOta ? (ota?.version || '') : ''
+  });
+});
+
+app.post('/api/esp32/realtime', (req, res) => {
+  const b = req.body || {};
+  realtimeMode = typeof b.enabled === 'boolean' ? b.enabled : !realtimeMode;
+  logAdminEvent('REALTIME_TOGGLE', `Real-Time Mode ${realtimeMode ? 'ON (1s)' : 'OFF (4.5s)'}`, req.headers['x-client-id'] || 'UI');
+  res.json({ ok: true, realtimeMode });
+});
+
+app.get('/api/reports/monthly', (req, res) => {
+  const today = localDateKey();
+  const monthStart = today.slice(0, 8) + '01';
+  const from = String(req.query.from || monthStart);
+  const to = String(req.query.to || today);
+  const deviceId = String(req.query.deviceId || 'PLANT_1_ESP32_S3');
+  res.json({ ok: true, from, to, deviceId, ...db.getMonthlyReport(deviceId, from, to) });
+});
+
+app.get('/api/admin/plants', (_req, res) => {
+  res.json({ ok: true, plants: db.listPlants() });
+});
+
+app.post('/api/admin/plants', (req, res) => {
+  const p = req.body || {};
+  if (!p.device_id || !p.username || !p.password) {
+    return res.status(400).json({ error: 'device_id, username, and password are required' });
+  }
+  db.upsertPlant(p);
+  logAdminEvent('PLANT_SAVED', `${p.plant_name || p.device_id} (${p.device_id}) / User: ${p.username}`, 'ADMIN');
+  res.json({ ok: true, plants: db.listPlants() });
+});
+
+app.delete('/api/admin/plants/:deviceId', (req, res) => {
+  const ok = db.deletePlant(req.params.deviceId);
+  if (!ok) return res.status(400).json({ error: 'Cannot delete primary plant' });
+  logAdminEvent('PLANT_DELETED', req.params.deviceId, 'ADMIN');
+  res.json({ ok: true, plants: db.listPlants() });
+});
+
+const otaServedDevices = new Set();
+
+app.post('/api/ota/upload', express.raw({ type: '*/*', limit: '4mb' }), (req, res) => {
+  const otaDir = path.join(__dirname, 'ota');
+  fs.mkdirSync(otaDir, { recursive: true });
+  const binPath = path.join(otaDir, 'firmware.bin');
+  if (!req.body || !Buffer.isBuffer(req.body) || req.body.length < 1000) {
+    return res.status(400).json({ error: 'Invalid .bin firmware file' });
+  }
+  fs.writeFileSync(binPath, req.body);
+  const ver = String(req.query.version || ('ota-' + Date.now())).trim();
+  db.setOtaRelease(ver, binPath);
+  otaServedDevices.clear();
+  logAdminEvent('OTA_UPLOAD', `Uploaded firmware.bin (${req.body.length} bytes), version=${ver}`, 'ADMIN');
+  res.json({ ok: true, version: ver, bytes: req.body.length });
+});
+
+app.get('/api/ota/firmware.bin', (req, res) => {
+  const binPath = path.join(__dirname, 'ota', 'firmware.bin');
+  if (!fs.existsSync(binPath)) return res.status(404).send('No OTA firmware uploaded');
+  otaServedDevices.add('PLANT_1_ESP32_S3');
+  try { db.db.exec('DELETE FROM ota_releases'); } catch {}
+  logAdminEvent('OTA_DOWNLOADED', 'ESP32-S3 downloaded firmware.bin for wireless flash (one-shot cleared)', 'ESP32');
+  res.sendFile(binPath);
+});
+
+app.post('/api/esp32/sync-offline', (req, res) => {
+  const items = Array.isArray(req.body) ? req.body : [];
+  for (const b of items) {
+    if (b && typeof b === 'object') {
+      updateEnergyBuckets(
+        Number(b.dailyFoxKwh ?? liveData.dailyFoxKwh),
+        Number(b.totalFoxKwh ?? liveData.totalFoxKwh),
+        Number(b.totalExportKwh ?? liveData.totalExportKwh),
+        Number(b.totalImportKwh ?? liveData.totalImportKwh),
+        Number(b.meterPowerKw ?? liveData.meterPowerKw)
+      );
+    }
+  }
+  if (items.length > 0) pushLog(`ESP32-S3 synced ${items.length} offline flash records.`);
+  res.json({ ok: true, synced: items.length });
+});
+
+setInterval(() => {
+  const now = Date.now();
+  if (lastEsp32PushAt > 0 && (now - lastEsp32PushAt > 12000)) {
+    if (!esp32NoRxSince) esp32NoRxSince = lastEsp32PushAt;
+    liveData.rxOk = false;
+    liveData.comConnected = false;
+    liveData.modbusStatus = 'ESP32-S3 OFFLINE (>8s)';
+    liveData.rxInfo = 'ESP32-S3 TIMEOUT';
+    if (now - esp32NoRxSince >= 20000) {
+      resetLiveInstantValues();
+    }
+  }
+}, 2000);
+
 app.post('/api/cloud/push', (req, res) => {
   const b = req.body || {};
   if (b.data) Object.assign(liveData, b.data);
@@ -1239,5 +1489,38 @@ process.on('SIGHUP', () => shutdownServer('SIGHUP'));
 process.on('uncaughtException', (err) => console.error('UNCAUGHT_EXCEPTION:', err?.message || err));
 process.on('unhandledRejection', (err) => console.error('UNHANDLED_REJECTION:', err?.message || err));
 
-const PORT = process.env.PORT || 4100;
-const server = app.listen(PORT, () => console.log(`Farhan VIP Solar SCADA running at http://localhost:${PORT}`));
+const PORT = process.env.PORT || 4200;
+const server = app.listen(PORT, async () => {
+  console.log(`Farhan VIP Solar SCADA running at http://localhost:${PORT}`);
+  if (!IS_CLOUD && SerialPort) {
+    let portPath = (config.serial?.port || '').trim();
+    const baudRate = Number(config.serial?.baudRate || 9600);
+    try {
+      const list = await SerialPort.list();
+      if (portPath && !list.some(p => p.path.toUpperCase() === portPath.toUpperCase())) {
+        pushLog(`Saved port ${portPath} not found on this PC.`);
+        portPath = '';
+      }
+      if (!portPath && list.length > 0) {
+        portPath = list[0].path;
+      }
+    } catch {}
+    if (!portPath) {
+      pushLog('No COM port auto-connected. Select COM port in Settings.');
+      return;
+    }
+    serialPort = new SerialPort({ path: portPath, baudRate, dataBits: 8, stopBits: 1, parity: 'none', autoOpen: false });
+    serialPort.on('error', (err) => pushLog(`SERIAL ERR: ${err.message}`));
+    serialPort.open((err) => {
+      if (!err) {
+        comConnected = true;
+        liveData.comConnected = true;
+        lastRxSuccessAt = Date.now();
+        liveData.modbusStatus = `AUTO-CONNECTED (${portPath})`;
+        pushLog(`Auto-connected ${portPath} @ ${baudRate} baud on startup.`);
+      } else {
+        pushLog(`Startup COM open retry pending: ${err.message}`);
+      }
+    });
+  }
+});
