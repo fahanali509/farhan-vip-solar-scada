@@ -69,7 +69,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="/" class="btn">📊 Open SCADA Dashboard</a>
+        <a href="/" class="btn" target="_self">📊 Open SCADA Dashboard</a>
         <button class="btn green" onclick="loadAdmin()">🔄 Refresh</button>
       </div>
     </div>
@@ -113,6 +113,40 @@
         <button class="btn" style="margin-top:10px;width:100%;" onclick="saveAdminCredentials()">🔒 Save ID, Password &amp; Settings PIN</button>
         <div id="admCredMsg" style="font-size:12px;color:#15803d;font-weight:700;margin-top:8px;"></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h3>🏭 Multi-Client &amp; Multi-Plant Management (SQLite Database)</h3>
+      <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+        <div><label>Device ID (ESP32 ID)</label><input id="plDeviceId" type="text" placeholder="PLANT_2_ESP32" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        <div><label>Factory / Plant Name</label><input id="plName" type="text" placeholder="Factory 2" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        <div><label>Client Name</label><input id="plClient" type="text" placeholder="Client Name" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        <div><label>Login User ID</label><input id="plUser" type="text" placeholder="client2" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        <div><label>Password</label><input id="plPass" type="text" placeholder="1234" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+        <div><label>Settings PIN</label><input id="plPin" type="text" value="7877" style="width:100%;padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;background:#f8fafc;font-weight:700;" /></div>
+      </div>
+      <button class="btn green" style="margin-top:10px;" onclick="savePlant()">➕ Add / Update Client &amp; Plant</button>
+      <div id="plMsg" style="font-size:12px;color:#15803d;font-weight:700;margin-top:6px;"></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Device ID</th><th>Factory / Plant</th><th>Client</th><th>User ID</th><th>Password</th><th>Action</th></tr></thead>
+          <tbody id="plantsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📡 ESP32-S3 Wireless OTA Firmware Update (.bin)</h3>
+      <p style="font-size:12px;color:#475569;margin-bottom:8px;">Select <strong>esp32_s3_scada.ino.bin</strong> (from <code>server/ota/</code>) and click Upload &amp; Push OTA. ESP32-S3 will download &amp; update wirelessly.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input type="file" id="otaFile" accept=".bin" />
+        <input type="text" id="otaVer" placeholder="Version e.g. 2.2.0" value="2.2.0" style="padding:8px;border-radius:8px;border:1.5px solid #cbd5e1;font-weight:700;width:150px;" />
+        <button class="btn amber" id="otaBtn" onclick="uploadOta()">🚀 Upload &amp; Push OTA</button>
+      </div>
+      <div id="otaBarWrap" style="display:none;margin-top:10px;background:#e2e8f0;border-radius:999px;height:14px;overflow:hidden;">
+        <div id="otaBar" style="width:0%;height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);transition:width 0.2s;"></div>
+      </div>
+      <div id="otaMsg" style="font-size:12.5px;color:#15803d;font-weight:800;margin-top:8px;"></div>
     </div>
 
     <div class="card">
@@ -225,7 +259,100 @@
       }
     }
 
+    async function loadPlants() {
+      try {
+        const res = await fetch('/api/admin/plants', { cache: 'no-store' });
+        const j = await res.json();
+        const tb = document.getElementById('plantsTbody');
+        if (!tb) return;
+        tb.innerHTML = (j.plants || []).map(p => `<tr>
+          <td><code>${p.device_id}</code></td>
+          <td><strong>${p.plant_name}</strong></td>
+          <td>${p.client_name}</td>
+          <td>${p.username}</td>
+          <td><code>${p.password}</code></td>
+          <td>${p.device_id !== 'PLANT_1_ESP32_S3' ? `<button class="btn red" style="padding:4px 8px;font-size:11px;" onclick="delPlant('${p.device_id}')">🗑 Delete</button>` : '<span class="pill">PRIMARY</span>'}</td>
+        </tr>`).join('');
+      } catch {}
+    }
+
+    async function savePlant() {
+      const body = {
+        device_id: document.getElementById('plDeviceId').value.trim(),
+        plant_name: document.getElementById('plName').value.trim(),
+        client_name: document.getElementById('plClient').value.trim(),
+        username: document.getElementById('plUser').value.trim(),
+        password: document.getElementById('plPass').value.trim(),
+        settings_pin: document.getElementById('plPin').value.trim() || '7877'
+      };
+      if (!body.device_id || !body.username || !body.password) {
+        alert('Device ID, User ID, and Password are required.');
+        return;
+      }
+      const res = await fetch('/api/admin/plants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        document.getElementById('plMsg').textContent = `Saved ${body.plant_name || body.device_id}!`;
+        loadPlants();
+      }
+    }
+
+    async function delPlant(id) {
+      if (!confirm('Delete plant ' + id + '?')) return;
+      await fetch('/api/admin/plants/' + encodeURIComponent(id), { method: 'DELETE' });
+      loadPlants();
+    }
+
+    function uploadOta() {
+      const f = document.getElementById('otaFile').files[0];
+      const ver = document.getElementById('otaVer').value.trim() || ('ota-' + Date.now());
+      if (!f) { alert('Please select esp32_s3_scada.ino.bin first!'); return; }
+      const wrap = document.getElementById('otaBarWrap');
+      const bar = document.getElementById('otaBar');
+      const msg = document.getElementById('otaMsg');
+      const btn = document.getElementById('otaBtn');
+      wrap.style.display = 'block';
+      bar.style.width = '5%';
+      msg.style.color = '#0369a1';
+      msg.textContent = '⏳ Uploading firmware.bin (0%)...';
+      btn.disabled = true;
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/ota/upload?version=' + encodeURIComponent(ver), true);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          bar.style.width = pct + '%';
+          msg.textContent = `⏳ Uploading firmware.bin (${pct}%)...`;
+        }
+      };
+      xhr.onload = () => {
+        btn.disabled = false;
+        if (xhr.status === 200) {
+          const j = JSON.parse(xhr.responseText);
+          bar.style.width = '100%';
+          msg.style.color = '#15803d';
+          msg.textContent = `✅ OK! Uploaded v${j.version} (${j.bytes} bytes). ESP32-S3 will flash wirelessly on next push!`;
+          loadAdmin();
+        } else {
+          msg.style.color = '#dc2626';
+          msg.textContent = '❌ Upload failed (' + xhr.status + ')';
+        }
+      };
+      xhr.onerror = () => {
+        btn.disabled = false;
+        msg.style.color = '#dc2626';
+        msg.textContent = '❌ Network error during upload.';
+      };
+      xhr.send(f);
+    }
+
     loadAdmin();
+    loadPlants();
     setInterval(loadAdmin, 2500);
   </script>
 </body>

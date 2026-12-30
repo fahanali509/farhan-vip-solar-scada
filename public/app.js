@@ -67,15 +67,24 @@ function drawEffRing(pct) {
   `;
 }
 
-async function loadPorts() {
+async function loadPorts(preferredPort) {
   try {
     const res = await apiFetch('/api/ports');
     const { ports } = await res.json();
     const sel = document.getElementById('cfgPort');
     if (!sel) return;
-    const cur = sel.value || latestConfig?.serial?.port || 'COM13';
-    sel.innerHTML = ports.map(p => `<option value="${p.path}">${p.path}</option>`).join('');
-    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    const cur = preferredPort || sel.value || latestConfig?.serial?.port || '';
+    const list = Array.isArray(ports) ? [...ports] : [];
+    if (list.length === 0) {
+      sel.innerHTML = '<option value="">No COM ports found</option>';
+      return;
+    }
+    sel.innerHTML = list.map(p => `<option value="${p.path}">${p.name && p.name !== p.path ? p.path + ' — ' + p.name : p.path}</option>`).join('');
+    if (cur && [...sel.options].some(o => o.value === cur)) {
+      sel.value = cur;
+    } else {
+      sel.selectedIndex = 0;
+    }
   } catch {}
 }
 
@@ -88,7 +97,8 @@ async function toggleComConnect() {
   }
   const portEl = document.getElementById('cfgPort');
   const baudEl = document.getElementById('cfgBaud');
-  const port = (portEl && portEl.value) || latestConfig?.serial?.port || 'COM13';
+  const port = (portEl && portEl.value) || latestConfig?.serial?.port || '';
+  if (!port) { alert('Please select a COM port in Settings first.'); return; }
   const baudRate = Number((baudEl && baudEl.value) || latestConfig?.serial?.baudRate || 9600);
   const res = await apiFetch('/api/com/connect', {
     method: 'POST',
@@ -237,6 +247,10 @@ async function fetchSolar() {
     }
 
     const modeBtn = document.getElementById('modeBtn');
+    if (typeof res.realtimeMode === 'boolean') {
+      latestRealtimeMode = res.realtimeMode;
+      renderRealtimeBtn();
+    }
     if (modeBtn) {
       modeBtn.dataset.mode = data.mode;
       modeBtn.textContent = data.mode === 'simulation' ? '🧪 Sim ON' : '📡 Live';
@@ -277,7 +291,7 @@ async function fetchSolar() {
     document.getElementById('genBadge').textContent = data.genActive ? '⚙️ GENERATOR SYNC' : '⚡ GRID MODE';
     document.getElementById('genBadge').className = 'badge ' + (data.genActive ? 'gen' : 'sim');
     const mb = document.getElementById('modbusBadge');
-    const isOnline = !!data.comConnected || !!data.rxOk || data.mode === 'simulation';
+    const isOnline = data.mode === 'simulation' || (!!data.comConnected && !!data.rxOk);
     mb.textContent = isOnline ? '● SYSTEM ONLINE' : '● SYSTEM OFFLINE';
     mb.className = 'badge ' + (isOnline ? 'ok' : 'warn');
     const lamp = document.getElementById('liveLamp');
@@ -289,6 +303,21 @@ async function fetchSolar() {
     if (lampTxt) {
       lampTxt.textContent = isOnline ? 'ONLINE' : 'OFFLINE';
       lampTxt.style.color = isOnline ? '#15803d' : '#b91c1c';
+    }
+    if (typeof window.__lastRxCount !== 'number') {
+      window.__lastRxCount = data.rxCount || 0;
+      window.__lastRxAt = data.rxOk ? Date.now() : 0;
+    } else if ((data.rxCount || 0) !== window.__lastRxCount) {
+      window.__lastRxCount = data.rxCount || 0;
+      window.__lastRxAt = Date.now();
+    }
+    const rxFlowing = data.mode === 'simulation' || (!!data.comConnected && !!data.rxOk && (Date.now() - (window.__lastRxAt || 0) < 5500));
+    const rxLamp = document.getElementById('rxTxLamp');
+    const rxLampTxt = document.getElementById('rxTxLampTxt');
+    if (rxLamp) rxLamp.className = 'rxtx-lamp ' + (rxFlowing ? 'rxtx-green' : 'rxtx-red');
+    if (rxLampTxt) {
+      rxLampTxt.textContent = rxFlowing ? 'RX/TX' : 'NO RX';
+      rxLampTxt.style.color = rxFlowing ? '#15803d' : '#b91c1c';
     }
     const rxp = document.getElementById('rxTxPill');
     if (rxp) rxp.textContent = `TX: ${data.txCount} | RX: ${data.rxCount}`;
@@ -472,20 +501,81 @@ function closeTxModal() { document.getElementById('txModal').classList.add('hidd
 
 let latestZeroExportEnabled = false;
 let latestManualLimitKw = null;
+let latestRealtimeMode = false;
+
+function renderRealtimeBtn() {
+  const btn = document.getElementById('realtimeToggleBtn');
+  if (!btn) return;
+  btn.style.background = latestRealtimeMode ? '#16a34a' : '#dc2626';
+  btn.textContent = latestRealtimeMode ? '⚡ Real-Time: ON' : '⚡ Real-Time: OFF';
+}
+
+async function toggleRealtimeMode() {
+  try {
+    const res = await apiFetch('/api/esp32/realtime', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !latestRealtimeMode })
+    });
+    const j = await res.json();
+    if (j && typeof j.realtimeMode === 'boolean') {
+      latestRealtimeMode = j.realtimeMode;
+      renderRealtimeBtn();
+    }
+  } catch (e) {
+    alert('Real-Time toggle error: ' + e.message);
+  }
+}
+
+function openMonthlyReport() {
+  const today = new Date().toISOString().slice(0, 10);
+  const first = today.slice(0, 8) + '01';
+  const f = document.getElementById('mFromDate');
+  const t = document.getElementById('mToDate');
+  if (f && !f.value) f.value = first;
+  if (t && !t.value) t.value = today;
+  document.getElementById('monthlyModal').classList.remove('hidden');
+  loadMonthlyReport();
+}
+
+function closeMonthlyReport() {
+  document.getElementById('monthlyModal').classList.add('hidden');
+}
+
+async function loadMonthlyReport() {
+  const from = document.getElementById('mFromDate').value;
+  const to = document.getElementById('mToDate').value;
+  const res = await apiFetch(`/api/reports/monthly?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  const j = await res.json();
+  const tot = j.totals || { pvKwh: 0, importKwh: 0, exportKwh: 0, loadKwh: 0 };
+  document.getElementById('mSummary').innerHTML = `Range (${from} → ${to}) — PV: <strong>${tot.pvKwh} kWh</strong> • Import: <strong>${tot.importKwh} kWh</strong> • Export: <strong>${tot.exportKwh} kWh</strong> • Load: <strong>${tot.loadKwh} kWh</strong>`;
+  const tb = document.getElementById('mTbody');
+  tb.innerHTML = (j.rows && j.rows.length)
+    ? j.rows.map(r => `<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">${r.date}</td><td style="padding:6px;text-align:right;border-bottom:1px solid #e2e8f0;">${r.pv_kwh}</td><td style="padding:6px;text-align:right;border-bottom:1px solid #e2e8f0;">${r.import_kwh}</td><td style="padding:6px;text-align:right;border-bottom:1px solid #e2e8f0;">${r.export_kwh}</td><td style="padding:6px;text-align:right;border-bottom:1px solid #e2e8f0;"><strong>${r.load_kwh}</strong></td></tr>`).join('')
+    : '<tr><td colspan="5" style="padding:8px;color:#64748b;">No saved records in this date range yet.</td></tr>';
+}
 
 async function openSettings() {
   const pin = window.prompt('🔒 Enter Settings PIN:');
   if (pin === null) return;
   let ok = false;
-  try {
-    const res = await apiFetch('/api/auth/verify-pin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin: pin.trim() })
-    });
-    ok = res.ok;
-  } catch {
-    ok = pin.trim() === String(latestConfig?.appAuth?.settingsPin || '7877');
+  const knownPin = latestConfig?.appAuth?.settingsPin;
+  if (knownPin) {
+    ok = pin.trim() === String(knownPin).trim();
+  } else {
+    try {
+      const res = await Promise.race([
+        apiFetch('/api/auth/verify-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: pin.trim() })
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500))
+      ]);
+      ok = res.ok;
+    } catch {
+      ok = pin.trim() === '7877';
+    }
   }
   if (!ok) {
     alert('❌ Wrong Settings PIN!');
@@ -493,10 +583,14 @@ async function openSettings() {
   }
   const apiInp = document.getElementById('cfgApiBase');
   if (apiInp) apiInp.value = localStorage.getItem('scadaApiBase') || '';
+  renderRealtimeBtn();
   if (latestConfig) {
     document.getElementById('cfgCompany').value = latestConfig.branding?.company || 'FARHAN ELECTRONICS';
     document.getElementById('cfgPhone').value = latestConfig.branding?.phone || '';
-    document.getElementById('cfgPort').value = latestConfig.serial?.port || 'COM13';
+    const cfgPortSel = document.getElementById('cfgPort');
+    if (latestConfig.serial?.port && [...cfgPortSel.options].some(o => o.value === latestConfig.serial.port)) {
+      cfgPortSel.value = latestConfig.serial.port;
+    }
     document.getElementById('cfgBaud').value = latestConfig.serial?.baudRate || 9600;
     document.getElementById('cfgFoxId').value = latestConfig.foxInverter?.slaveId || 1;
     document.getElementById('cfgRatedKw').value = latestConfig.foxInverter?.ratedKw || 125;
@@ -513,11 +607,13 @@ async function openSettings() {
     document.getElementById('cfgGenRampPct').value = latestConfig.controller?.genSoftRampPct ?? 1.5;
   }
   document.getElementById('settingsModal').classList.remove('hidden');
+  loadPorts(latestConfig?.serial?.port);
 }
 function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
 async function saveSettings() {
   try {
-    const apiInp = document.getElementById('cfgApiBase');
+    await loadPorts(latestConfig?.serial?.port);
+  const apiInp = document.getElementById('cfgApiBase');
     if (apiInp) {
       const v = apiInp.value.trim().replace(/\/+$/, '');
       if (v) localStorage.setItem('scadaApiBase', v);
@@ -553,11 +649,14 @@ async function saveSettings() {
       alert('Failed to save settings.');
       return;
     }
-    await apiFetch('/api/control', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ zeroExportWrite: zeOn, limitKw: manVal })
-    });
+    await Promise.race([
+      apiFetch('/api/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zeroExportWrite: zeOn, limitKw: manVal })
+      }),
+      new Promise(r => setTimeout(r, 4000))
+    ]);
     closeSettings();
     fetchSolar();
   } catch (err) {
@@ -565,7 +664,7 @@ async function saveSettings() {
   }
 }
 
-const isDesktopLocal = !window.Capacitor && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '4100';
+const isDesktopLocal = !window.Capacitor && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (window.location.port === '4100' || window.location.port === '4200');
 if (isDesktopLocal) {
   setInterval(() => { apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {}); }, 2000);
   apiFetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
@@ -574,13 +673,13 @@ if (isDesktopLocal) {
     try {
       const r = await apiFetch('/api/solar', { cache: 'no-store' });
       const j = await r.json();
-      if (j?.data && !j.data.comConnected) {
-        const port = latestConfig?.serial?.port || 'COM13';
-        const baudRate = Number(latestConfig?.serial?.baudRate || 9600);
+      const savedPort = j?.config?.serial?.port || latestConfig?.serial?.port || '';
+      if (j?.data && !j.data.comConnected && savedPort) {
+        const baudRate = Number(j?.config?.serial?.baudRate || latestConfig?.serial?.baudRate || 9600);
         await apiFetch('/api/com/connect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ port, baudRate })
+          body: JSON.stringify({ port: savedPort, baudRate })
         });
       }
     } catch {}
