@@ -561,13 +561,27 @@ async function toggleRealtimeMode() {
   }
 }
 
-function handleReportAction(sel) {
+function handleExportFormat(sel) {
   const val = sel ? sel.value : '';
   if (sel) sel.value = '';
-  if (val === 'daily') loadReportByDate();
-  else if (val === 'monthly') openMonthlyReport();
+  if (val === 'pdf') export24hPdf();
   else if (val === 'excel') export24hCsv();
-  else if (val === 'pdf') export24hPdf();
+}
+
+let latestMonthlyReport = null;
+
+function exportMonthlyPdf() {
+  if (!latestMonthlyReport || !Array.isArray(latestMonthlyReport.rows) || !latestMonthlyReport.rows.length) {
+    return alert('Please click Load Report first.');
+  }
+  const { from, to, totals, rows } = latestMonthlyReport;
+  const rowsHtml = rows.map(r =>
+    `<tr><td>${r.date}</td><td>${r.pv_kwh ?? r.pvKwh ?? 0}</td><td>${r.import_kwh ?? r.importKwh ?? 0}</td><td>${r.export_kwh ?? r.exportKwh ?? 0}</td><td><strong>${r.load_kwh ?? r.loadKwh ?? 0}</strong></td></tr>`
+  ).join('');
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (!win) return alert('Popup blocked — please allow popups to save PDF.');
+  win.document.write(`<!DOCTYPE html><html><head><title>Farhan Electronics Monthly Report (${from} to ${to})</title><style>body{font-family:Segoe UI,sans-serif;padding:24px;color:#0f172a}h2{color:#0369a1;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:center}th{background:#f1f5f9}.sum{margin-top:10px;font-weight:700;background:#f0f9ff;padding:10px;border-radius:8px}</style></head><body><h2>FARHAN ELECTRONICS — Monthly Energy Report (${from} → ${to})</h2><div class="sum">Solar PV: ${totals.pvKwh} kWh | Grid Import: ${totals.importKwh} kWh | Grid Export: ${totals.exportKwh} kWh | Factory Load: ${totals.loadKwh} kWh</div><table><thead><tr><th>Date</th><th>PV (kWh)</th><th>Import (kWh)</th><th>Export (kWh)</th><th>Load (kWh)</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
 }
 
 function openMonthlyReport() {
@@ -590,7 +604,8 @@ async function loadMonthlyReport() {
   const to = document.getElementById('mToDate').value;
   const res = await apiFetch(`/api/reports/monthly?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const j = await res.json();
-  const tot = j.totals || { pvKwh: 0, importKwh: 0, exportKwh: 0, loadKwh: 0 };
+  latestMonthlyReport = { from, to, totals: j.totals || { pvKwh: 0, importKwh: 0, exportKwh: 0, loadKwh: 0 }, rows: j.rows || [] };
+  const tot = latestMonthlyReport.totals;
   document.getElementById('mSummary').innerHTML = `Range (${from} → ${to}) — PV: <strong>${tot.pvKwh} kWh</strong> • Import: <strong>${tot.importKwh} kWh</strong> • Export: <strong>${tot.exportKwh} kWh</strong> • Load: <strong>${tot.loadKwh} kWh</strong>`;
   const tb = document.getElementById('mTbody');
   tb.innerHTML = (j.rows && j.rows.length)
