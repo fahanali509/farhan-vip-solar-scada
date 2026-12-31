@@ -96,6 +96,59 @@ function pushLog(line) {
   if (txLog.length > 60) txLog.length = 60;
 }
 
+const otherPlantLive = new Map();
+function getOtherPlantData(devId) {
+  if (!otherPlantLive.has(devId)) {
+    otherPlantLive.set(devId, {
+      mode: 'live',
+      comConnected: false,
+      modbusStatus: `WAITING FOR ESP32-S3 (${devId})`,
+      meterStatus: 'IDLE',
+      foxState: 'OFFLINE (NO DEVICE)',
+      foxFaultCode: 0,
+      genActive: false,
+      genBitRaw: 0,
+      ctValue: config.adl3000Meter.ctValue || 60,
+      ptValue: config.adl3000Meter.ptValue || 1,
+      foxPowerKw: 0,
+      meterPowerKw: 0,
+      loadPowerKw: 0,
+      inverterOutputPct: 0,
+      piIntegral: 0,
+      piStepOutput: 0,
+      dailyFoxKwh: 0,
+      todayImportKwh: 0,
+      todayExportKwh: 0,
+      todayLoadKwh: 0,
+      monthFoxKwh: 0,
+      monthImportKwh: 0,
+      monthExportKwh: 0,
+      monthLoadKwh: 0,
+      yearFoxKwh: 0,
+      yearImportKwh: 0,
+      yearExportKwh: 0,
+      yearLoadKwh: 0,
+      totalFoxKwh: 0,
+      totalExportKwh: 0,
+      totalImportKwh: 0,
+      gridSetpointKw: 0,
+      genSetpointKw: 50,
+      ratedKw: 110,
+      txCount: 0,
+      rxCount: 0,
+      rxOk: false,
+      txInfo: 'IDLE',
+      rxInfo: `WAITING FOR ${devId}`,
+      gridFreqHz: 50.0,
+      powerFactor: 1.0,
+      acPhases: { v1: 0, v2: 0, v3: 0, a1: 0, a2: 0, a3: 0, pf1: 1, pf2: 1, pf3: 1 },
+      pvStrings: [],
+      lastUpdated: null
+    });
+  }
+  return otherPlantLive.get(devId);
+}
+
 let liveData = {
   mode: 'live', // 'live' or 'simulation'
   comConnected: false,
@@ -1142,7 +1195,9 @@ app.get('/api/solar', (req, res) => {
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
     activeClients.set(cid, { device: dev, ip, ua: ua.slice(0, 80), lastSeenMs: Date.now() });
   }
-  res.json({ data: liveData, config, txLog, hourly24: history.hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode, plants: db.listPlants() });
+  const reqDevId = String(req.query.deviceId || '').trim() || 'PLANT_1_ESP32_S3';
+  const outData = (reqDevId === 'PLANT_1_ESP32_S3') ? liveData : getOtherPlantData(reqDevId);
+  res.json({ data: outData, config, txLog, hourly24: history.hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode, plants: db.listPlants() });
 });
 
 app.post('/api/control', async (req, res) => {
@@ -1259,7 +1314,51 @@ function resetLiveInstantValues() {
 
 app.post('/api/esp32/push', (req, res) => {
   const b = req.body || {};
+  const devId = String(b.deviceId || 'PLANT_1_ESP32_S3').trim();
   const now = Date.now();
+  if (devId !== 'PLANT_1_ESP32_S3') {
+    const pd = getOtherPlantData(devId);
+    pd.comConnected = true;
+    pd.mode = 'live';
+    pd.rxOk = !!b.rxOk;
+    if (typeof b.txCount === 'number') pd.txCount = b.txCount;
+    if (typeof b.rxCount === 'number') pd.rxCount = b.rxCount;
+    if (typeof b.genBitRaw === 'number') pd.genBitRaw = b.genBitRaw;
+    if (typeof b.genActive === 'boolean') pd.genActive = b.genActive;
+    if (b.rxOk) {
+      if (typeof b.meterPowerKw === 'number') pd.meterPowerKw = +b.meterPowerKw.toFixed(2);
+      if (typeof b.foxPowerKw === 'number') pd.foxPowerKw = +b.foxPowerKw.toFixed(2);
+      if (typeof b.foxFaultCode === 'number') pd.foxFaultCode = b.foxFaultCode;
+      if (typeof b.inverterOutputPct === 'number') pd.inverterOutputPct = +b.inverterOutputPct.toFixed(1);
+      if (typeof b.gridFreqHz === 'number') pd.gridFreqHz = +b.gridFreqHz.toFixed(2);
+      if (typeof b.powerFactor === 'number') pd.powerFactor = +b.powerFactor.toFixed(2);
+      if (b.acPhases && typeof b.acPhases === 'object') pd.acPhases = b.acPhases;
+      if (Array.isArray(b.pvStrings)) pd.pvStrings = b.pvStrings;
+      if (typeof b.dailyFoxKwh === 'number') pd.dailyFoxKwh = +b.dailyFoxKwh.toFixed(1);
+      if (typeof b.totalFoxKwh === 'number') pd.totalFoxKwh = +b.totalFoxKwh.toFixed(1);
+      pd.loadPowerKw = pd.foxPowerKw === 0 ? +Math.abs(pd.meterPowerKw).toFixed(2) : Math.max(0, +(pd.foxPowerKw - pd.meterPowerKw).toFixed(2));
+      pd.foxState = pd.foxFaultCode > 0 ? 'INVERTER(FAULT)' : (pd.foxPowerKw > 0 ? 'INVERTER(PRODUCTION)' : 'INVERTER(STANDBY)');
+      pd.modbusStatus = `ESP32-S3 OK (${devId})`;
+      pd.rxInfo = `ESP32-S3 LIVE (${pd.foxPowerKw} kW)`;
+    } else {
+      pd.modbusStatus = `ESP32-S3 NO RS485 (${devId})`;
+      pd.rxInfo = 'ESP32-S3 NO REPLY';
+    }
+    pd.lastUpdated = new Date().toISOString();
+    return res.json({
+      ok: true,
+      zeroExportWriteEnabled,
+      pollTarget,
+      manualLimitKw,
+      realtimeMode,
+      gridSetpointKw: config.controller?.gridSetpointKw ?? 0,
+      genSetpointKw: config.controller?.genSetpointKw ?? 50,
+      genSoftStartPct: config.controller?.genSoftStartPct ?? 2.0,
+      genSoftRampPct: config.controller?.genSoftRampPct ?? 1.5,
+      otaUrl: '',
+      otaVersion: ''
+    });
+  }
   lastEsp32PushAt = now;
   lastRxSuccessAt = now;
   comConnected = true;
@@ -1312,7 +1411,6 @@ app.post('/api/esp32/push', (req, res) => {
     }
   }
   liveData.lastUpdated = new Date().toISOString();
-  const devId = String(b.deviceId || 'PLANT_1_ESP32_S3');
   const ota = db.getOtaRelease();
   const baseUrl = `${req.protocol}://${req.get('host')}`;
   const shouldSendOta = ota && ota.file_path && fs.existsSync(ota.file_path) && !otaServedDevices.has(devId) && !otaServedDevices.has('PLANT_1_ESP32_S3');
@@ -1441,6 +1539,13 @@ app.post('/api/cloud/push', (req, res) => {
     blockedClients.clear();
     for (const id of b.blockedClients) blockedClients.add(id);
   }
+  if (b.otherPlants && typeof b.otherPlants === 'object') {
+    for (const [id, pdata] of Object.entries(b.otherPlants)) {
+      if (id && pdata && typeof pdata === 'object') {
+        Object.assign(getOtherPlantData(id), pdata);
+      }
+    }
+  }
   if (Array.isArray(b.plants)) {
     for (const p of b.plants) {
       if (p && p.device_id && p.username && p.password) {
@@ -1482,17 +1587,18 @@ setInterval(() => {
   // Keep local 4200 server running 24/7 for ESP32-S3 Wi-Fi telemetry
 }, 10000);
 
+let serverListening = false;
 // If local PC has cloudRelayUrl configured, sync live telemetry & pull mobile commands every 2.5s
 if (!IS_CLOUD) {
   setInterval(async () => {
     const url = (config.cloudRelayUrl || '').trim().replace(/\/+$/, '');
-    if (!url) return;
+    if (!url || !serverListening) return;
     try {
       const r = await fetch(`${url}/api/cloud/push`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({ data: liveData, config, hourly24: history.hourly24, txLog: txLog.slice(0, 10), zeroExportWriteEnabled, realtimeMode, pollTarget, manualLimitKw, blockedClients: Array.from(blockedClients), plants: db.listPlants() })
+        body: JSON.stringify({ data: liveData, otherPlants: Object.fromEntries(otherPlantLive), config, hourly24: history.hourly24, txLog: txLog.slice(0, 10), zeroExportWriteEnabled, realtimeMode, pollTarget, manualLimitKw, blockedClients: Array.from(blockedClients), plants: db.listPlants() })
       });
       const out = await r.json().catch(() => null);
       if (out && Array.isArray(out.clients)) {
@@ -1544,6 +1650,7 @@ process.on('unhandledRejection', (err) => console.error('UNHANDLED_REJECTION:', 
 
 const PORT = process.env.PORT || 4200;
 const server = app.listen(PORT, async () => {
+  serverListening = true;
   console.log(`Farhan VIP Solar SCADA running at http://localhost:${PORT}`);
   if (!IS_CLOUD && SerialPort) {
     let portPath = (config.serial?.port || '').trim();
@@ -1576,4 +1683,12 @@ const server = app.listen(PORT, async () => {
       }
     });
   }
+});
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} already in use; exiting duplicate instance.`);
+    process.exit(1);
+  }
+  console.error('SERVER_ERROR:', err?.message || err);
 });
