@@ -225,8 +225,9 @@ async function saveInlineBase(which) {
 async function fetchSolar() {
   try {
     const res = await apiFetch(`/api/solar?clientId=${encodeURIComponent(getClientId())}&device=${encodeURIComponent(getDeviceLabel())}`, { cache: 'no-store' });
-    const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode } = await res.json();
+    const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode, plants } = await res.json();
     latestConfig = config;
+    updateBrandIdentity(plants);
     latestZeroExportEnabled = !!zeroExportWriteEnabled;
     latestManualLimitKw = (typeof manualLimitKw === 'number') ? manualLimitKw : null;
 
@@ -745,6 +746,33 @@ if (isDesktopLocal) {
   }, 600);
 }
 
+function updateBrandIdentity(plants) {
+  const u = localStorage.getItem('scadaAuthUser') || '';
+  const storedPlant = localStorage.getItem('scadaPlantName') || '';
+  const p0 = Array.isArray(plants) && plants.length ? plants[0] : null;
+  const factoryName = storedPlant || (p0 && p0.plant_name) || '';
+  const facEl = document.getElementById('topbarFactoryName');
+  if (facEl) facEl.textContent = factoryName;
+  const usrEl = document.getElementById('activeUserBadge');
+  if (usrEl) usrEl.textContent = u ? `👤 ${u}` : '';
+}
+
+function logoutApp() {
+  localStorage.removeItem('scadaAuthUser');
+  localStorage.removeItem('scadaAuthPass');
+  localStorage.removeItem('scadaPlantName');
+  localStorage.removeItem('scadaDeviceId');
+  const uEl = document.getElementById('loginUser');
+  const pEl = document.getElementById('loginPass');
+  const eEl = document.getElementById('loginErr');
+  if (uEl) uEl.value = '';
+  if (pEl) pEl.value = '';
+  if (eEl) eEl.textContent = '';
+  updateBrandIdentity();
+  const gate = document.getElementById('appLoginGate');
+  if (gate) gate.classList.remove('hidden');
+}
+
 async function submitAppLogin() {
   const u = (document.getElementById('loginUser').value || '').trim();
   const p = (document.getElementById('loginPass').value || '').trim();
@@ -762,6 +790,11 @@ async function submitAppLogin() {
     }
     localStorage.setItem('scadaAuthUser', u);
     localStorage.setItem('scadaAuthPass', p);
+    if (Array.isArray(j.plants) && j.plants.length) {
+      localStorage.setItem('scadaPlantName', j.plants[0].plant_name || '');
+      localStorage.setItem('scadaDeviceId', j.plants[0].device_id || '');
+    }
+    updateBrandIdentity(j.plants);
     document.getElementById('appLoginGate').classList.add('hidden');
     fetchSolar();
   } catch (e) {
