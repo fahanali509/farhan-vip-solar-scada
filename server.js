@@ -1513,13 +1513,13 @@ app.post('/api/esp32/sync-offline', (req, res) => {
 
 setInterval(() => {
   const now = Date.now();
-  if (lastEsp32PushAt > 0 && (now - lastEsp32PushAt > 12000)) {
+  if (lastEsp32PushAt > 0 && (now - lastEsp32PushAt > 30000)) {
     if (!esp32NoRxSince) esp32NoRxSince = lastEsp32PushAt;
     liveData.rxOk = false;
     liveData.comConnected = false;
-    liveData.modbusStatus = 'DATA OFFLINE (>8s)';
+    liveData.modbusStatus = 'DATA OFFLINE (>30s)';
     liveData.rxInfo = 'DATA TIMEOUT';
-    if (now - esp32NoRxSince >= 20000) {
+    if (now - esp32NoRxSince >= 45000) {
       resetLiveInstantValues();
     }
   }
