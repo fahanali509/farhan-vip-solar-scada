@@ -273,10 +273,22 @@
           <td><code>${p.password}</code></td>
           <td>
             <button class="btn" style="padding:4px 8px;font-size:11px;margin-right:4px;" onclick="window.open('/?plant=${encodeURIComponent(p.device_id)}&name=${encodeURIComponent(p.plant_name || p.device_id)}','_blank')">🖥️ Open</button>
+            <button class="btn amber" style="padding:4px 8px;font-size:11px;margin-right:4px;" onclick='editPlant(${JSON.stringify(p)})'>✏️ Edit</button>
             ${p.device_id !== 'PLANT_1_ESP32_S3' ? `<button class="btn red" style="padding:4px 8px;font-size:11px;" onclick="delPlant('${p.device_id}')">🗑 Delete</button>` : '<span class="pill">PRIMARY</span>'}
           </td>
         </tr>`).join('');
       } catch {}
+    }
+
+    function editPlant(p) {
+      document.getElementById('plDeviceId').value = p.device_id || '';
+      document.getElementById('plName').value = p.plant_name || '';
+      document.getElementById('plClient').value = p.client_name || '';
+      document.getElementById('plUser').value = p.username || '';
+      document.getElementById('plPass').value = p.password || '';
+      document.getElementById('plPin').value = p.settings_pin || '7877';
+      document.getElementById('plMsg').textContent = `Editing "${p.plant_name || p.device_id}" — change fields and click Add / Update.`;
+      document.getElementById('plName').focus();
     }
 
     async function savePlant() {
