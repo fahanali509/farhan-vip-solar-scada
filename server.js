@@ -102,7 +102,7 @@ function getOtherPlantData(devId) {
     otherPlantLive.set(devId, {
       mode: 'live',
       comConnected: false,
-      modbusStatus: `WAITING FOR ESP32-S3 (${devId})`,
+      modbusStatus: `WAITING FOR DATA (${devId})`,
       meterStatus: 'IDLE',
       foxState: 'OFFLINE (NO DEVICE)',
       foxFaultCode: 0,
@@ -1338,11 +1338,11 @@ app.post('/api/esp32/push', (req, res) => {
       if (typeof b.totalFoxKwh === 'number') pd.totalFoxKwh = +b.totalFoxKwh.toFixed(1);
       pd.loadPowerKw = pd.foxPowerKw === 0 ? +Math.abs(pd.meterPowerKw).toFixed(2) : Math.max(0, +(pd.foxPowerKw - pd.meterPowerKw).toFixed(2));
       pd.foxState = pd.foxFaultCode > 0 ? 'INVERTER(FAULT)' : (pd.foxPowerKw > 0 ? 'INVERTER(PRODUCTION)' : 'INVERTER(STANDBY)');
-      pd.modbusStatus = `ESP32-S3 OK (${devId})`;
-      pd.rxInfo = `ESP32-S3 LIVE (${pd.foxPowerKw} kW)`;
+      pd.modbusStatus = `DATA OK (${devId})`;
+      pd.rxInfo = `DATA LIVE (${pd.foxPowerKw} kW)`;
     } else {
-      pd.modbusStatus = `ESP32-S3 NO RS485 (${devId})`;
-      pd.rxInfo = 'ESP32-S3 NO REPLY';
+      pd.modbusStatus = `DATA NO RS485 (${devId})`;
+      pd.rxInfo = 'DATA NO REPLY';
     }
     pd.lastUpdated = new Date().toISOString();
     return res.json({
@@ -1393,8 +1393,8 @@ app.post('/api/esp32/push', (req, res) => {
       ? +Math.abs(liveData.meterPowerKw).toFixed(2)
       : Math.max(0, +(liveData.foxPowerKw - liveData.meterPowerKw).toFixed(2));
     liveData.foxState = liveData.foxFaultCode > 0 ? 'FOX1(FAULT)' : (liveData.foxPowerKw > 0 ? 'FOX1(PRODUCTION)' : 'FOX1(STANDBY)');
-    liveData.modbusStatus = `ESP32-S3 OK (${b.deviceId || 'WIFI'})`;
-    liveData.rxInfo = `ESP32-S3 LIVE (${liveData.foxPowerKw} kW)`;
+    liveData.modbusStatus = `DATA OK (${b.deviceId || 'WIFI'})`;
+    liveData.rxInfo = `DATA LIVE (${liveData.foxPowerKw} kW)`;
     updateEnergyBuckets(
       Number(b.dailyFoxKwh ?? liveData.dailyFoxKwh),
       Number(b.totalFoxKwh ?? liveData.totalFoxKwh),
@@ -1404,8 +1404,8 @@ app.post('/api/esp32/push', (req, res) => {
     );
   } else {
     if (!esp32NoRxSince) esp32NoRxSince = now;
-    liveData.modbusStatus = 'ESP32-S3 NO RS485 RX';
-    liveData.rxInfo = 'ESP32-S3 NO REPLY';
+    liveData.modbusStatus = 'DATA NO RS485 RX';
+    liveData.rxInfo = 'DATA NO REPLY';
     if (now - esp32NoRxSince >= 20000) {
       resetLiveInstantValues();
     }
@@ -1507,7 +1507,7 @@ app.post('/api/esp32/sync-offline', (req, res) => {
       );
     }
   }
-  if (items.length > 0) pushLog(`ESP32-S3 synced ${items.length} offline flash records.`);
+  if (items.length > 0) pushLog(`Data synced ${items.length} offline records.`);
   res.json({ ok: true, synced: items.length });
 });
 
@@ -1517,8 +1517,8 @@ setInterval(() => {
     if (!esp32NoRxSince) esp32NoRxSince = lastEsp32PushAt;
     liveData.rxOk = false;
     liveData.comConnected = false;
-    liveData.modbusStatus = 'ESP32-S3 OFFLINE (>8s)';
-    liveData.rxInfo = 'ESP32-S3 TIMEOUT';
+    liveData.modbusStatus = 'DATA OFFLINE (>8s)';
+    liveData.rxInfo = 'DATA TIMEOUT';
     if (now - esp32NoRxSince >= 20000) {
       resetLiveInstantValues();
     }
