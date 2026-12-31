@@ -775,6 +775,8 @@ function updateBrandIdentity(plants) {
     if (!invImg.getAttribute('src').endsWith(targetSrc)) invImg.setAttribute('src', targetSrc);
     invImg.alt = isSolis ? 'Solis Inverter 110 kW' : 'Fox Inverter 125 kW';
   }
+  const invTitle = document.querySelector('.inv-node .n-title');
+  if (invTitle) invTitle.textContent = isSolis ? 'SOLIS INVERTER 110 kW' : 'FOX INVERTER 125 kW';
 }
 
 function logoutApp() {
