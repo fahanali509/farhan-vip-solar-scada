@@ -397,7 +397,9 @@ function updateEnergyBuckets(foxDaily, foxTotal, expTotal, impTotal, gridKw) {
   liveData.todayExportKwh = dExp;
   liveData.todayLoadKwh = dLoad;
 
-  const mPv = history.monthStart ? Math.max(dPv, +(foxTotal - history.monthStart.foxTotal).toFixed(1)) : dPv;
+  const mPv = history.monthManualBase != null
+    ? Math.max(dPv, +(history.monthManualBase + Math.max(0, foxTotal - (history.monthFoxAtSet || 0))).toFixed(1))
+    : (history.monthStart ? Math.max(dPv, +(foxTotal - history.monthStart.foxTotal).toFixed(1)) : dPv);
   const mExp = history.monthStart ? Math.max(dExp, +(expTotal - history.monthStart.expTotal).toFixed(1)) : dExp;
   const mImp = history.monthStart ? Math.max(dImp, +(impTotal - history.monthStart.impTotal).toFixed(1)) : dImp;
   liveData.monthFoxKwh = mPv;
@@ -405,7 +407,9 @@ function updateEnergyBuckets(foxDaily, foxTotal, expTotal, impTotal, gridKw) {
   liveData.monthExportKwh = mExp;
   liveData.monthLoadKwh = Math.max(0, +(mPv + mImp - mExp).toFixed(1));
 
-  const yPv = history.yearStart ? Math.max(mPv, +(foxTotal - history.yearStart.foxTotal).toFixed(1)) : mPv;
+  const yPv = history.yearManualBase != null
+    ? Math.max(mPv, +(history.yearManualBase + Math.max(0, foxTotal - (history.yearFoxAtSet || 0))).toFixed(1))
+    : (history.yearStart ? Math.max(mPv, +(foxTotal - history.yearStart.foxTotal).toFixed(1)) : mPv);
   const yExp = history.yearStart ? Math.max(mExp, +(expTotal - history.yearStart.expTotal).toFixed(1)) : mExp;
   const yImp = history.yearStart ? Math.max(mImp, +(impTotal - history.yearStart.impTotal).toFixed(1)) : mImp;
   liveData.yearFoxKwh = yPv;
@@ -1094,7 +1098,7 @@ app.get('/api/admin/status', (_req, res) => {
     ok: true,
     isCloud: IS_CLOUD,
     onlineCount: clients.filter(c => c.online).length,
-    mobileCount: clients.filter(c => c.online && c.device.includes('Android')).length,
+    mobileCount: clients.filter(c => c.online && (c.device.includes('Android') || c.device.includes('Mobile'))).length,
     clients,
     adminEvents: adminEvents.slice(0, 40),
     liveData,
@@ -1148,7 +1152,10 @@ app.post('/api/control', async (req, res) => {
   if (typeof simGen === 'boolean') simGenActive = simGen;
   if (typeof zeroExportWrite === 'boolean') zeroExportWriteEnabled = zeroExportWrite;
   if (limitKw === null) manualLimitKw = null;
-  else if (typeof limitKw === 'number' && !Number.isNaN(limitKw)) manualLimitKw = Math.max(0, limitKw);
+  else if (typeof limitKw === 'number' && !Number.isNaN(limitKw)) {
+    const maxRated = Math.max(1, Number(config.foxInverter?.ratedKw || 125));
+    manualLimitKw = Math.min(maxRated, Math.max(0, limitKw));
+  }
   if (target === 'both' || target === 'adl' || target === 'fox') {
     pollTarget = target;
     foxMissCount = 0;
@@ -1207,12 +1214,16 @@ app.post('/api/config', (req, res) => {
   if (typeof genSoftRampPct === 'number' && !Number.isNaN(genSoftRampPct)) { config.controller.genSoftRampPct = genSoftRampPct; }
   if (typeof genSoftStartPct === 'number' && !Number.isNaN(genSoftStartPct)) { config.controller.genSoftStartPct = genSoftStartPct; }
   if (typeof priorMonthPvKwh === 'number' && priorMonthPvKwh >= 0) {
+    history.monthManualBase = priorMonthPvKwh;
+    history.monthFoxAtSet = liveData.totalFoxKwh || 0;
     history.monthStart = history.monthStart || { foxTotal: liveData.totalFoxKwh, expTotal: liveData.totalExportKwh, impTotal: liveData.totalImportKwh };
     history.monthStart.foxTotal = Math.max(0, +(liveData.totalFoxKwh - priorMonthPvKwh).toFixed(1));
     liveData.monthFoxKwh = Math.max(liveData.dailyFoxKwh, priorMonthPvKwh);
     saveHistory();
   }
   if (typeof priorYearPvKwh === 'number' && priorYearPvKwh >= 0) {
+    history.yearManualBase = priorYearPvKwh;
+    history.yearFoxAtSet = liveData.totalFoxKwh || 0;
     history.yearStart = history.yearStart || { foxTotal: liveData.totalFoxKwh, expTotal: liveData.totalExportKwh, impTotal: liveData.totalImportKwh };
     history.yearStart.foxTotal = Math.max(0, +(liveData.totalFoxKwh - priorYearPvKwh).toFixed(1));
     liveData.yearFoxKwh = Math.max(liveData.monthFoxKwh, priorYearPvKwh);
@@ -1278,6 +1289,7 @@ app.post('/api/esp32/push', (req, res) => {
     }
     if (typeof b.piIntegral === 'number') liveData.piIntegral = b.piIntegral;
     if (b.acPhases && typeof b.acPhases === 'object') liveData.acPhases = b.acPhases;
+    if (Array.isArray(b.pvStrings)) liveData.pvStrings = b.pvStrings;
     liveData.loadPowerKw = liveData.foxPowerKw === 0
       ? +Math.abs(liveData.meterPowerKw).toFixed(2)
       : Math.max(0, +(liveData.foxPowerKw - liveData.meterPowerKw).toFixed(2));
@@ -1312,6 +1324,8 @@ app.post('/api/esp32/push', (req, res) => {
     realtimeMode,
     gridSetpointKw: config.controller?.gridSetpointKw ?? 0,
     genSetpointKw: config.controller?.genSetpointKw ?? 50,
+    genSoftStartPct: config.controller?.genSoftStartPct ?? 2.0,
+    genSoftRampPct: config.controller?.genSoftRampPct ?? 1.5,
     otaUrl: shouldSendOta ? `${baseUrl}/api/ota/firmware.bin` : '',
     otaVersion: shouldSendOta ? (ota?.version || '') : ''
   });
@@ -1320,6 +1334,7 @@ app.post('/api/esp32/push', (req, res) => {
 app.post('/api/esp32/realtime', (req, res) => {
   const b = req.body || {};
   realtimeMode = typeof b.enabled === 'boolean' ? b.enabled : !realtimeMode;
+  if (IS_CLOUD) pendingCloudCommands.push({ path: '/api/esp32/realtime', body: { enabled: realtimeMode } });
   logAdminEvent('REALTIME_TOGGLE', `Real-Time Mode ${realtimeMode ? 'ON (1s)' : 'OFF (4.5s)'}`, req.headers['x-client-id'] || 'UI');
   res.json({ ok: true, realtimeMode });
 });
@@ -1343,6 +1358,7 @@ app.post('/api/admin/plants', (req, res) => {
     return res.status(400).json({ error: 'device_id, username, and password are required' });
   }
   db.upsertPlant(p);
+  if (IS_CLOUD) pendingCloudCommands.push({ path: '/api/admin/plants', body: p });
   logAdminEvent('PLANT_SAVED', `${p.plant_name || p.device_id} (${p.device_id}) / User: ${p.username}`, 'ADMIN');
   res.json({ ok: true, plants: db.listPlants() });
 });
@@ -1418,10 +1434,37 @@ app.post('/api/cloud/push', (req, res) => {
   if (Array.isArray(b.hourly24)) history.hourly24 = b.hourly24;
   if (Array.isArray(b.txLog)) txLog = b.txLog.slice(0, 60);
   if (typeof b.zeroExportWriteEnabled === 'boolean') zeroExportWriteEnabled = b.zeroExportWriteEnabled;
+  if (typeof b.realtimeMode === 'boolean') realtimeMode = b.realtimeMode;
   if (b.pollTarget) pollTarget = b.pollTarget;
   if (b.manualLimitKw !== undefined) manualLimitKw = b.manualLimitKw;
+  if (Array.isArray(b.blockedClients)) {
+    blockedClients.clear();
+    for (const id of b.blockedClients) blockedClients.add(id);
+  }
+  if (Array.isArray(b.plants)) {
+    for (const p of b.plants) {
+      if (p && p.device_id && p.username && p.password) {
+        try { db.upsertPlant(p); } catch {}
+      }
+    }
+  }
+  const now = Date.now();
+  const clients = [];
+  for (const [id, c] of activeClients.entries()) {
+    if (now - c.lastSeenMs <= 60000) {
+      clients.push({
+        id,
+        device: c.device,
+        ip: c.ip,
+        ua: c.ua,
+        lastSeenSec: Math.round((now - c.lastSeenMs) / 1000)
+      });
+    } else {
+      activeClients.delete(id);
+    }
+  }
   const cmds = pendingCloudCommands.splice(0);
-  res.json({ ok: true, commands: cmds });
+  res.json({ ok: true, commands: cmds, clients });
 });
 
 // Browser heartbeat auto-exit: only on local desktop (not on cloud Render)
@@ -1436,10 +1479,8 @@ app.post('/api/heartbeat', (_req, res) => {
 });
 
 setInterval(() => {
-  if (!IS_CLOUD && sawClient && (Date.now() - lastHeartbeat > 7500)) {
-    shutdownServer('BROWSER_CLOSED');
-  }
-}, 2000);
+  // Keep local 4200 server running 24/7 for ESP32-S3 Wi-Fi telemetry
+}, 10000);
 
 // If local PC has cloudRelayUrl configured, sync live telemetry & pull mobile commands every 2.5s
 if (!IS_CLOUD) {
@@ -1450,10 +1491,22 @@ if (!IS_CLOUD) {
       const r = await fetch(`${url}/api/cloud/push`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(4000),
-        body: JSON.stringify({ data: liveData, config, hourly24: history.hourly24, txLog, zeroExportWriteEnabled, pollTarget, manualLimitKw })
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ data: liveData, config, hourly24: history.hourly24, txLog: txLog.slice(0, 10), zeroExportWriteEnabled, realtimeMode, pollTarget, manualLimitKw, blockedClients: Array.from(blockedClients), plants: db.listPlants() })
       });
       const out = await r.json().catch(() => null);
+      if (out && Array.isArray(out.clients)) {
+        const now = Date.now();
+        for (const c of out.clients) {
+          if (c && c.id) {
+            const seenMs = now - ((Number(c.lastSeenSec) || 0) * 1000);
+            const existing = activeClients.get(c.id);
+            if (!existing || seenMs > existing.lastSeenMs) {
+              activeClients.set(c.id, { device: c.device || 'Android Mobile', ip: c.ip || '', ua: c.ua || '', lastSeenMs: seenMs });
+            }
+          }
+        }
+      }
       if (out && Array.isArray(out.commands)) {
         for (const cmd of out.commands) {
           await fetch(`http://127.0.0.1:${PORT}${cmd.path}`, {
