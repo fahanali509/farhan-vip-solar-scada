@@ -1412,7 +1412,7 @@ app.post('/api/esp32/push', (req, res) => {
   }
   liveData.lastUpdated = new Date().toISOString();
   const ota = db.getOtaRelease();
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const baseUrl = IS_CLOUD ? `https://${req.get('host')}` : `${req.protocol}://${req.get('host')}`;
   const shouldSendOta = ota && ota.file_path && fs.existsSync(ota.file_path) && !otaServedDevices.has(devId) && !otaServedDevices.has('PLANT_1_ESP32_S3');
   res.json({
     ok: true,
