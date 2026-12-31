@@ -271,7 +271,10 @@
           <td>${p.client_name}</td>
           <td>${p.username}</td>
           <td><code>${p.password}</code></td>
-          <td>${p.device_id !== 'PLANT_1_ESP32_S3' ? `<button class="btn red" style="padding:4px 8px;font-size:11px;" onclick="delPlant('${p.device_id}')">🗑 Delete</button>` : '<span class="pill">PRIMARY</span>'}</td>
+          <td>
+            <button class="btn" style="padding:4px 8px;font-size:11px;margin-right:4px;" onclick="window.open('/?plant=${encodeURIComponent(p.device_id)}&name=${encodeURIComponent(p.plant_name || p.device_id)}','_blank')">🖥️ Open</button>
+            ${p.device_id !== 'PLANT_1_ESP32_S3' ? `<button class="btn red" style="padding:4px 8px;font-size:11px;" onclick="delPlant('${p.device_id}')">🗑 Delete</button>` : '<span class="pill">PRIMARY</span>'}
+          </td>
         </tr>`).join('');
       } catch {}
     }

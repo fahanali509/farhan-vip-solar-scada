@@ -222,9 +222,20 @@ async function saveInlineBase(which) {
   fetchSolar();
 }
 
+(function initPlantFromUrl() {
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    const p = qp.get('plant');
+    const n = qp.get('name');
+    if (p) localStorage.setItem('scadaDeviceId', p);
+    if (n) localStorage.setItem('scadaPlantName', n);
+  } catch {}
+})();
+
 async function fetchSolar() {
   try {
-    const res = await apiFetch(`/api/solar?clientId=${encodeURIComponent(getClientId())}&device=${encodeURIComponent(getDeviceLabel())}`, { cache: 'no-store' });
+    const devId = localStorage.getItem('scadaDeviceId') || '';
+    const res = await apiFetch(`/api/solar?clientId=${encodeURIComponent(getClientId())}&device=${encodeURIComponent(getDeviceLabel())}&deviceId=${encodeURIComponent(devId)}`, { cache: 'no-store' });
     const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode, plants } = await res.json();
     latestConfig = config;
     updateBrandIdentity(plants);
@@ -749,12 +760,21 @@ if (isDesktopLocal) {
 function updateBrandIdentity(plants) {
   const u = localStorage.getItem('scadaAuthUser') || '';
   const storedPlant = localStorage.getItem('scadaPlantName') || '';
+  const storedDev = localStorage.getItem('scadaDeviceId') || '';
   const p0 = Array.isArray(plants) && plants.length ? plants[0] : null;
   const factoryName = storedPlant || (p0 && p0.plant_name) || '';
   const facEl = document.getElementById('topbarFactoryName');
   if (facEl) facEl.textContent = factoryName;
   const usrEl = document.getElementById('activeUserBadge');
   if (usrEl) usrEl.textContent = u ? `👤 ${u}` : '';
+
+  const isSolis = /solis/i.test(factoryName + ' ' + storedDev);
+  const invImg = document.querySelector('img[src*="fox-125kw"], img[src*="solis-110kw"]');
+  if (invImg) {
+    const targetSrc = isSolis ? 'img/solis-110kw.jpg' : 'img/fox-125kw.jpg';
+    if (!invImg.getAttribute('src').endsWith(targetSrc)) invImg.setAttribute('src', targetSrc);
+    invImg.alt = isSolis ? 'Solis Inverter 110 kW' : 'Fox Inverter 125 kW';
+  }
 }
 
 function logoutApp() {
