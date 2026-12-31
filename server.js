@@ -1527,14 +1527,17 @@ setInterval(() => {
 
 app.post('/api/cloud/push', (req, res) => {
   const b = req.body || {};
-  if (b.data) Object.assign(liveData, b.data);
-  if (b.config) Object.assign(config, b.config);
-  if (Array.isArray(b.hourly24)) history.hourly24 = b.hourly24;
-  if (Array.isArray(b.txLog)) txLog = b.txLog.slice(0, 60);
-  if (typeof b.zeroExportWriteEnabled === 'boolean') zeroExportWriteEnabled = b.zeroExportWriteEnabled;
-  if (typeof b.realtimeMode === 'boolean') realtimeMode = b.realtimeMode;
-  if (b.pollTarget) pollTarget = b.pollTarget;
-  if (b.manualLimitKw !== undefined) manualLimitKw = b.manualLimitKw;
+  const hasDirectEsp = lastEsp32PushAt > 0 && (Date.now() - lastEsp32PushAt < 15000);
+  if (b.data && (!hasDirectEsp || b.data.rxOk)) {
+    if (!hasDirectEsp) Object.assign(liveData, b.data);
+  }
+  if (b.config && !hasDirectEsp) Object.assign(config, b.config);
+  if (Array.isArray(b.hourly24) && !hasDirectEsp) history.hourly24 = b.hourly24;
+  if (Array.isArray(b.txLog) && !hasDirectEsp) txLog = b.txLog.slice(0, 60);
+  if (typeof b.zeroExportWriteEnabled === 'boolean' && !hasDirectEsp) zeroExportWriteEnabled = b.zeroExportWriteEnabled;
+  if (typeof b.realtimeMode === 'boolean' && !hasDirectEsp) realtimeMode = b.realtimeMode;
+  if (b.pollTarget && !hasDirectEsp) pollTarget = b.pollTarget;
+  if (b.manualLimitKw !== undefined && !hasDirectEsp) manualLimitKw = b.manualLimitKw;
   if (Array.isArray(b.blockedClients)) {
     blockedClients.clear();
     for (const id of b.blockedClients) blockedClients.add(id);
@@ -1569,7 +1572,7 @@ app.post('/api/cloud/push', (req, res) => {
     }
   }
   const cmds = pendingCloudCommands.splice(0);
-  res.json({ ok: true, commands: cmds, clients });
+  res.json({ ok: true, commands: cmds, clients, data: hasDirectEsp ? liveData : null });
 });
 
 // Browser heartbeat auto-exit: only on local desktop (not on cloud Render)
@@ -1601,6 +1604,9 @@ if (!IS_CLOUD) {
         body: JSON.stringify({ data: liveData, otherPlants: Object.fromEntries(otherPlantLive), config, hourly24: history.hourly24, txLog: txLog.slice(0, 10), zeroExportWriteEnabled, realtimeMode, pollTarget, manualLimitKw, blockedClients: Array.from(blockedClients), plants: db.listPlants() })
       });
       const out = await r.json().catch(() => null);
+      if (out && out.data && (lastEsp32PushAt === 0 || (Date.now() - lastEsp32PushAt > 12000))) {
+        Object.assign(liveData, out.data);
+      }
       if (out && Array.isArray(out.clients)) {
         const now = Date.now();
         for (const c of out.clients) {
