@@ -225,7 +225,7 @@ async function saveInlineBase(which) {
 async function fetchSolar() {
   try {
     const res = await apiFetch(`/api/solar?clientId=${encodeURIComponent(getClientId())}&device=${encodeURIComponent(getDeviceLabel())}`, { cache: 'no-store' });
-    const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw } = await res.json();
+    const { data, config, txLog, hourly24, zeroExportWriteEnabled, pollTarget, manualLimitKw, realtimeMode } = await res.json();
     latestConfig = config;
     latestZeroExportEnabled = !!zeroExportWriteEnabled;
     latestManualLimitKw = (typeof manualLimitKw === 'number') ? manualLimitKw : null;
@@ -247,8 +247,8 @@ async function fetchSolar() {
     }
 
     const modeBtn = document.getElementById('modeBtn');
-    if (typeof res.realtimeMode === 'boolean') {
-      latestRealtimeMode = res.realtimeMode;
+    if (typeof realtimeMode === 'boolean') {
+      latestRealtimeMode = realtimeMode;
       renderRealtimeBtn();
     }
     if (modeBtn) {
@@ -503,6 +503,28 @@ let latestZeroExportEnabled = false;
 let latestManualLimitKw = null;
 let latestRealtimeMode = false;
 
+async function saveDongleWifiBle() {
+  const ssid = (document.getElementById('bleWifiSsid')?.value || '').trim();
+  const pass = (document.getElementById('bleWifiPass')?.value || '').trim();
+  const msg = document.getElementById('bleWifiMsg');
+  if (!ssid) { alert('Please enter Wi-Fi Name (SSID)'); return; }
+  if (navigator.bluetooth) {
+    try {
+      if (msg) msg.textContent = 'Scanning Bluetooth Dongle...';
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: ['4fafc201-1fb5-459e-8fcc-c5c9c331914b'] });
+      const srv = await dev.gatt.connect();
+      const svc = await srv.getPrimaryService('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
+      const ch = await svc.getCharacteristic('beb5483e-36e1-4688-b7f5-ea07361b26a8');
+      await ch.writeValue(new TextEncoder().encode(JSON.stringify({ ssid, pass })));
+      if (msg) msg.textContent = '✅ Saved to Dongle via Bluetooth!';
+      return;
+    } catch (e) {
+      if (msg) msg.textContent = 'Opening Dongle Setup (192.168.4.1)...';
+    }
+  }
+  window.open('http://192.168.4.1/setup', '_blank');
+}
+
 function renderRealtimeBtn() {
   const btn = document.getElementById('realtimeToggleBtn');
   if (!btn) return;
@@ -601,7 +623,11 @@ async function openSettings() {
     document.getElementById('cfgYearPv').value = '';
     document.getElementById('cfgZeroExportEnable').checked = !!latestZeroExportEnabled;
     document.getElementById('cfgGridSp').value = latestConfig.controller?.gridSetpointKw ?? 0;
-    document.getElementById('cfgManualLimitKw').value = (typeof latestManualLimitKw === 'number') ? latestManualLimitKw : '';
+    const hasManLim = (typeof latestManualLimitKw === 'number');
+    const manEn = document.getElementById('cfgManualLimitEnable');
+    if (manEn) manEn.checked = hasManLim;
+    document.getElementById('cfgManualLimitKw').value = hasManLim ? latestManualLimitKw : '';
+    syncManualLimitUi();
     document.getElementById('cfgGenLimitKw').value = latestConfig.controller?.genSetpointKw ?? 5;
     document.getElementById('cfgGenStartPct').value = latestConfig.controller?.genSoftStartPct ?? 2.0;
     document.getElementById('cfgGenRampPct').value = latestConfig.controller?.genSoftRampPct ?? 1.5;
@@ -609,11 +635,38 @@ async function openSettings() {
   document.getElementById('settingsModal').classList.remove('hidden');
   loadPorts(latestConfig?.serial?.port);
 }
+function clampManualLimitInput() {
+  const rated = Math.max(1, Number(document.getElementById('cfgRatedKw')?.value || latestConfig?.foxInverter?.ratedKw || 125));
+  const inp = document.getElementById('cfgManualLimitKw');
+  if (!inp) return;
+  inp.max = rated;
+  if (inp.value !== '') {
+    const v = Number(inp.value);
+    if (v > rated) inp.value = rated;
+    if (v < 0) inp.value = 0;
+  }
+}
+
+function syncManualLimitUi() {
+  const en = !!document.getElementById('cfgManualLimitEnable')?.checked;
+  const inp = document.getElementById('cfgManualLimitKw');
+  const st = document.getElementById('cfgManLimState');
+  clampManualLimitInput();
+  if (inp) {
+    inp.disabled = !en;
+    inp.style.opacity = en ? '1' : '0.5';
+    inp.placeholder = en ? ('0 - ' + (inp.max || 125) + ' kW') : 'OFF';
+  }
+  if (st) {
+    st.textContent = en ? '(ON)' : '(OFF)';
+    st.style.color = en ? '#16a34a' : '#dc2626';
+  }
+}
+
 function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
 async function saveSettings() {
   try {
-    await loadPorts(latestConfig?.serial?.port);
-  const apiInp = document.getElementById('cfgApiBase');
+    const apiInp = document.getElementById('cfgApiBase');
     if (apiInp) {
       const v = apiInp.value.trim().replace(/\/+$/, '');
       if (v) localStorage.setItem('scadaApiBase', v);
@@ -621,29 +674,36 @@ async function saveSettings() {
     }
     const mPv = document.getElementById('cfgMonthPv').value;
     const yPv = document.getElementById('cfgYearPv').value;
+    const manEn = !!document.getElementById('cfgManualLimitEnable')?.checked;
+    const ratedMax = Math.max(1, Number(document.getElementById('cfgRatedKw').value || 125));
     const manRaw = document.getElementById('cfgManualLimitKw').value;
-    const manVal = manRaw === '' ? null : Math.max(0, Number(manRaw));
+    const manVal = (!manEn || manRaw === '') ? null : Math.min(ratedMax, Math.max(0, Number(manRaw)));
     const zeOn = !!document.getElementById('cfgZeroExportEnable').checked;
+    const cfgPayload = {
+      company: document.getElementById('cfgCompany').value.trim(),
+      phone: document.getElementById('cfgPhone').value.trim(),
+      port: document.getElementById('cfgPort').value.trim(),
+      baudRate: Number(document.getElementById('cfgBaud').value),
+      foxSlaveId: Number(document.getElementById('cfgFoxId').value),
+      ratedKw: ratedMax,
+      meterSlaveId: Number(document.getElementById('cfgMeterId').value),
+      ctValue: Number(document.getElementById('cfgCt').value),
+      ptValue: Number(document.getElementById('cfgPt').value),
+      priorMonthPvKwh: mPv !== '' ? Number(mPv) : undefined,
+      priorYearPvKwh: yPv !== '' ? Number(yPv) : undefined,
+      gridSetpointKw: Math.max(0, Number(document.getElementById('cfgGridSp').value)),
+      genSetpointKw: Math.max(0, Number(document.getElementById('cfgGenLimitKw').value)),
+      genSoftStartPct: Number(document.getElementById('cfgGenStartPct').value),
+      genSoftRampPct: Number(document.getElementById('cfgGenRampPct').value)
+    };
+
+    // Close modal immediately on Save tap (don't block UI!)
+    closeSettings();
+
     const res = await apiFetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        company: document.getElementById('cfgCompany').value.trim(),
-        phone: document.getElementById('cfgPhone').value.trim(),
-        port: document.getElementById('cfgPort').value.trim(),
-        baudRate: Number(document.getElementById('cfgBaud').value),
-        foxSlaveId: Number(document.getElementById('cfgFoxId').value),
-        ratedKw: Number(document.getElementById('cfgRatedKw').value),
-        meterSlaveId: Number(document.getElementById('cfgMeterId').value),
-        ctValue: Number(document.getElementById('cfgCt').value),
-        ptValue: Number(document.getElementById('cfgPt').value),
-        priorMonthPvKwh: mPv !== '' ? Number(mPv) : undefined,
-        priorYearPvKwh: yPv !== '' ? Number(yPv) : undefined,
-        gridSetpointKw: Math.max(0, Number(document.getElementById('cfgGridSp').value)),
-        genSetpointKw: Math.max(0, Number(document.getElementById('cfgGenLimitKw').value)),
-        genSoftStartPct: Number(document.getElementById('cfgGenStartPct').value),
-        genSoftRampPct: Number(document.getElementById('cfgGenRampPct').value)
-      })
+      body: JSON.stringify(cfgPayload)
     });
     if (!res.ok) {
       alert('Failed to save settings.');
@@ -655,9 +715,8 @@ async function saveSettings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ zeroExportWrite: zeOn, limitKw: manVal })
       }),
-      new Promise(r => setTimeout(r, 4000))
+      new Promise(r => setTimeout(r, 2000))
     ]);
-    closeSettings();
     fetchSolar();
   } catch (err) {
     alert('Save error: ' + err.message);
