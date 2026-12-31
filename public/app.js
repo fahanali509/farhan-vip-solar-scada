@@ -561,6 +561,15 @@ async function toggleRealtimeMode() {
   }
 }
 
+function handleReportAction(sel) {
+  const val = sel ? sel.value : '';
+  if (sel) sel.value = '';
+  if (val === 'daily') loadReportByDate();
+  else if (val === 'monthly') openMonthlyReport();
+  else if (val === 'excel') export24hCsv();
+  else if (val === 'pdf') export24hPdf();
+}
+
 function openMonthlyReport() {
   const today = new Date().toISOString().slice(0, 10);
   const first = today.slice(0, 8) + '01';
