@@ -33,8 +33,13 @@ function apiFetch(path, opts) {
   if ((window.Capacitor || (window.location.hostname === 'localhost' && !window.location.port)) && !getApiBase()) {
     return Promise.reject(new Error('Set Server URL in Settings'));
   }
-  return fetch(url, opts);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5500);
+  const merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
+  return fetch(url, merged).finally(() => clearTimeout(timer));
 }
+window.addEventListener('online', () => { try { fetchSolar(); } catch {} });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) try { fetchSolar(); } catch {} });
 
 async function loadReportByDate() {
   const inp = document.getElementById('reportDateInput');
